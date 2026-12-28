@@ -34,6 +34,7 @@ class InfinityStore : public pixelzero::ChangeNotifier {
 public:
     InfinityStore();
     ~InfinityStore() override;
+    void shutdown();
 
     // Onboarding & Profile
     [[nodiscard]] bool is_profile_configured() const;

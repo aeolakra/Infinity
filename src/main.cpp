@@ -200,6 +200,11 @@ ExpressiveApp create_infinity_app() {
     store.add_listener([]() {
         Navigator::request_rebuild();
     });
+    native::AppLifecycle::add_listener([&store](native::LifecycleEvent ev) {
+        if (ev == native::LifecycleEvent::Terminate) {
+            store.shutdown();
+        }
+    });
 
     auto handle_shared_files = [&store](const std::vector<std::string>& paths) {
         if (paths.empty()) return;
@@ -261,6 +266,7 @@ ExpressiveApp create_infinity_app() {
                 }},
                 TrayMenuItem{.id = "sep2",     .is_separator = true},
                 TrayMenuItem{.id = "quit",     .label = "Quit Infinity", .on_click = []() {
+                    Provider<InfinityStore>::of().shutdown();
                     platform::SystemTray::hide();
                     std::exit(0);
                 }}

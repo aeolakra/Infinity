@@ -26,6 +26,15 @@ TransferEngine::TransferEngine() {
 }
 
 TransferEngine::~TransferEngine() {
+    shutdown();
+}
+
+void TransferEngine::shutdown() {
+    // Clear UI callbacks FIRST so no listener can fire during teardown / static destruction!
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        cbs_ = Callbacks{};
+    }
     cancel_active_transfer();
     leave_group();
     stop_discovery();

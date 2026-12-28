@@ -122,7 +122,12 @@ InfinityStore::InfinityStore() {
 }
 
 InfinityStore::~InfinityStore() {
+    shutdown();
+}
+
+void InfinityStore::shutdown() {
     pixelzero::Navigator::clear_back_intercept();
+    engine_.shutdown();
 }
 
 void InfinityStore::init_logo_file() {

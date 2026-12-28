@@ -105,6 +105,7 @@ public:
 
     TransferEngine();
     ~TransferEngine();
+    void shutdown();
 
     void set_callbacks(Callbacks cbs);
     void configure_identity(const std::string& device_id,
