@@ -97,9 +97,9 @@ InfinityStore::InfinityStore() {
         },
         .on_enter_transfer_screen = [this]() {
             back_warn_count_ = 0;
-            if (pixelzero::Navigator::current_route() != "/transfer") {
-                pixelzero::Navigator::push("/transfer");
-            }
+            in_transfer_view_.store(true);
+            notify_listeners();
+            pixelzero::Navigator::request_rebuild();
         },
         .is_peer_trusted = [this](const std::string& peer_uuid) {
             return is_device_trusted(peer_uuid);
@@ -323,10 +323,18 @@ void InfinityStore::decline_pending_offer() {
     notify_listeners();
 }
 
+void InfinityStore::leave_transfer_view() {
+    pixelzero::Navigator::clear_back_intercept();
+    back_warn_count_ = 0;
+    in_transfer_view_.store(false);
+    notify_listeners();
+    pixelzero::Navigator::request_rebuild();
+}
+
 bool InfinityStore::handle_transfer_back_press() {
     if (!engine_.has_active_transfer()) {
-        pixelzero::Navigator::clear_back_intercept();
-        return false;
+        leave_transfer_view();
+        return true;
     }
     auto now = std::chrono::steady_clock::now();
     float dt = std::chrono::duration<float>(now - last_back_warn_).count();
@@ -343,11 +351,7 @@ bool InfinityStore::handle_transfer_back_press() {
 
 void InfinityStore::confirm_cancel_and_leave_transfer() {
     engine_.cancel_active_transfer();
-    pixelzero::Navigator::clear_back_intercept();
-    back_warn_count_ = 0;
-    if (pixelzero::Navigator::current_route() == "/transfer") {
-        pixelzero::Navigator::pop();
-    }
+    leave_transfer_view();
 }
 
 void InfinityStore::load_known_devices() {

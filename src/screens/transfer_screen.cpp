@@ -125,9 +125,8 @@ Widget build_transfer_screen(InfinityStore& store) {
               .corner_radius = 14.0f,
               .color = kAccent,
               .text_color = kBg,
-              .on_tap = []() {
-                  Navigator::clear_back_intercept();
-                  Navigator::pop();
+              .on_tap = [&store]() {
+                  store.leave_transfer_view();
               }
           });
 

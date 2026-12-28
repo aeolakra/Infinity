@@ -166,12 +166,19 @@ Widget build_send_screen(InfinityStore& store) {
                                         showToast("Enter a target IP address", Icons.alert_triangle, kWarning);
                                         return;
                                     }
+                                    std::string host = store.manual_ip_draft;
+                                    uint16_t port = 53317;
+                                    auto colon = host.rfind(':');
+                                    if (colon != std::string::npos) {
+                                        try { port = static_cast<uint16_t>(std::stoi(host.substr(colon + 1))); } catch (...) {}
+                                        host = host.substr(0, colon);
+                                    }
                                     net::PeerInfo manual{};
                                     manual.id = store.manual_ip_draft;
                                     manual.name = store.manual_ip_draft;
                                     manual.os = "Direct LAN";
-                                    manual.host = store.manual_ip_draft;
-                                    manual.port = 53317;
+                                    manual.host = host;
+                                    manual.port = port;
                                     pick_and_send_to_peer(store, manual);
                                 }
                             })

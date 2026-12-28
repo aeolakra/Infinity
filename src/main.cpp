@@ -49,6 +49,9 @@ Widget build_nav_item(IconData icon, const std::string& label, bool active,
 }
 
 Widget build_main_shell(InfinityStore& store) {
+    if (store.in_transfer_view()) {
+        return build_transfer_screen(store);
+    }
     const auto mq = MediaQuery::of();
     bool use_rail = mq.is_tablet() || mq.is_desktop() || mq.is_landscape();
 

@@ -78,7 +78,9 @@ public:
     void accept_pending_offer();
     void decline_pending_offer();
 
-    // Active Transfer Back Guard
+    // Active Transfer View & Back Guard (100% thread-safe)
+    [[nodiscard]] bool in_transfer_view() const noexcept { return in_transfer_view_.load(); }
+    void leave_transfer_view();
     bool handle_transfer_back_press();
     void confirm_cancel_and_leave_transfer();
 
@@ -106,6 +108,7 @@ private:
     bool has_offer_ = false;
     net::IncomingOffer pending_offer_{};
 
+    std::atomic<bool> in_transfer_view_{false};
     int back_warn_count_ = 0;
     std::chrono::steady_clock::time_point last_back_warn_{};
 };

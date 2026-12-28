@@ -225,19 +225,20 @@ void TransferEngine::handle_offer_connection(UniqueSocket sock, const Frame& fir
     // Auto-accept if: (a) Group Transfer Mode is active, OR (b) sender UUID is marked "Always Allow" in Devices!
     bool auto_accept = false;
     bool trusted_auto = false;
+    std::function<void(const PeerInfo&)> on_peer_seen_fn;
+    std::function<bool(const std::string&)> is_trusted_fn;
     {
         std::lock_guard<std::mutex> lk(mu_);
         if (ctx->offer.is_group_transfer && group_.active && group_.in_transfer_mode) {
             auto_accept = true;
         }
-        if (cbs_.on_peer_seen) {
-            auto fn = cbs_.on_peer_seen;
-            fn(ctx->offer.sender);
-        }
-        if (!auto_accept && cbs_.is_peer_trusted && cbs_.is_peer_trusted(ctx->offer.sender.id)) {
-            auto_accept = true;
-            trusted_auto = true;
-        }
+        on_peer_seen_fn = cbs_.on_peer_seen;
+        is_trusted_fn = cbs_.is_peer_trusted;
+    }
+    if (on_peer_seen_fn) on_peer_seen_fn(ctx->offer.sender);
+    if (!auto_accept && is_trusted_fn && is_trusted_fn(ctx->offer.sender.id)) {
+        auto_accept = true;
+        trusted_auto = true;
     }
 
     int decision = 0;
@@ -372,10 +373,12 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
         auto dest = unique_destination_path(fs::path(rx->save_dir), fname);
         AtomicPartFile writer;
         if (!writer.open(dest)) {
-            std::lock_guard<std::mutex> lk(mu_);
-            auto it = rx->file_index_by_id.find(fid);
-            if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
-                session_.files[it->second].status = "Failed";
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                auto it = rx->file_index_by_id.find(fid);
+                if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
+                    session_.files[it->second].status = "Failed";
+                }
             }
             notify_ui();
             break;
@@ -527,10 +530,12 @@ bool TransferEngine::transfer_batch_to_single_peer(const PeerInfo& target,
                                                    std::chrono::steady_clock::time_point start_tp) {
     auto ctrl_sock = tcp_connect_timeout(target.host, target.port, 5000, &cancel_flag_);
     if (!ctrl_sock.valid()) {
-        std::lock_guard<std::mutex> lk(mu_);
-        if (!auto_accept_group) {
-            session_.state = TransferState::Failed;
-            session_.status_message = "Could not connect to " + target.name;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            if (!auto_accept_group) {
+                session_.state = TransferState::Failed;
+                session_.status_message = "Could not connect to " + target.name + " (" + target.host + ":" + std::to_string(target.port) + ")";
+            }
         }
         notify_ui();
         return false;
@@ -561,10 +566,12 @@ bool TransferEngine::transfer_batch_to_single_peer(const PeerInfo& target,
     set_socket_io_timeouts(ctrl_sock.get(), 45000);
     Frame resp{};
     if (!recv_frame(ctrl_sock.get(), resp, &cancel_flag_)) {
-        std::lock_guard<std::mutex> lk(mu_);
-        if (!auto_accept_group) {
-            session_.state = cancel_flag_.load() ? TransferState::Cancelled : TransferState::Failed;
-            session_.status_message = cancel_flag_.load() ? "Transfer cancelled" : "No response from receiver";
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            if (!auto_accept_group) {
+                session_.state = cancel_flag_.load() ? TransferState::Cancelled : TransferState::Failed;
+                session_.status_message = cancel_flag_.load() ? "Transfer cancelled" : "No response from receiver";
+            }
         }
         notify_ui();
         return false;
@@ -970,27 +977,29 @@ void TransferEngine::join_group(const PeerInfo& group_peer) {
             return;
         }
 
-        std::lock_guard<std::mutex> lk(mu_);
-        group_ = GroupRoomSnapshot{};
-        group_.active = true;
-        group_.is_host = false;
-        group_.in_transfer_mode = false;
-        group_.room_id = resp.fields["room_id"];
-        group_.room_name = resp.fields["room_name"];
-        group_.host = group_peer;
-        group_.status_text = "Joined lobby — waiting for host to start transfer";
-        int cnt = 0;
-        try { cnt = std::stoi(resp.fields["member_count"]); } catch (...) {}
-        for (int i = 0; i < cnt; ++i) {
-            std::string k = std::to_string(i);
-            PeerInfo m{};
-            m.id = resp.fields["mid_" + k];
-            m.name = resp.fields["mname_" + k];
-            m.os = resp.fields["mos_" + k];
-            m.host = resp.fields["mhost_" + k];
-            try { m.port = static_cast<uint16_t>(std::stoi(resp.fields["mport_" + k])); } catch (...) {}
-            try { m.avatar_color = static_cast<uint32_t>(std::stoul(resp.fields["mcolor_" + k])); } catch (...) {}
-            group_.members.push_back(std::move(m));
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            group_ = GroupRoomSnapshot{};
+            group_.active = true;
+            group_.is_host = false;
+            group_.in_transfer_mode = false;
+            group_.room_id = resp.fields["room_id"];
+            group_.room_name = resp.fields["room_name"];
+            group_.host = group_peer;
+            group_.status_text = "Joined lobby - waiting for host to start transfer";
+            int cnt = 0;
+            try { cnt = std::stoi(resp.fields["member_count"]); } catch (...) {}
+            for (int i = 0; i < cnt; ++i) {
+                std::string k = std::to_string(i);
+                PeerInfo m{};
+                m.id = resp.fields["mid_" + k];
+                m.name = resp.fields["mname_" + k];
+                m.os = resp.fields["mos_" + k];
+                m.host = resp.fields["mhost_" + k];
+                try { m.port = static_cast<uint16_t>(std::stoi(resp.fields["mport_" + k])); } catch (...) {}
+                try { m.avatar_color = static_cast<uint32_t>(std::stoul(resp.fields["mcolor_" + k])); } catch (...) {}
+                group_.members.push_back(std::move(m));
+            }
         }
         notify_ui();
     }).detach();
