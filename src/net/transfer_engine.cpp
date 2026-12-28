@@ -1049,8 +1049,50 @@ void TransferEngine::handle_group_control_connection(UniqueSocket, const Frame& 
             group_.status_text = "Group Transfer Active (" + std::to_string(group_.members.size()) + " devices)";
         }
     } else if (frame.type == "ROOM_LEAVE") {
-        std::lock_guard<std::mutex> lk(mu_);
-        group_ = GroupRoomSnapshot{};
+        std::string leaving_id = frame.fields.count("peer_id") ? frame.fields.at("peer_id") : "";
+        std::string leaving_name = frame.fields.count("peer_name") ? frame.fields.at("peer_name") : "";
+        bool rebroadcast = false;
+        Frame state_frame{.type = "ROOM_STATE"};
+        Callbacks cbs_copy;
+        std::string toast_msg;
+        {
+            std::lock_guard<std::mutex> lk(mu_);
+            cbs_copy = cbs_;
+            if (!leaving_id.empty() && group_.active && group_.is_host) {
+                // A member left the group: remove them from the host's member list and sync remaining peers
+                auto it = std::remove_if(group_.members.begin(), group_.members.end(),
+                                         [&](const PeerInfo& m) { return m.id == leaving_id; });
+                if (it != group_.members.end()) {
+                    if (leaving_name.empty()) leaving_name = it->name;
+                    group_.members.erase(it, group_.members.end());
+                    group_.status_text = group_.in_transfer_mode
+                        ? ("Group Transfer Active (" + std::to_string(group_.members.size()) + " devices)")
+                        : ("Lobby Open (" + std::to_string(group_.members.size()) + " devices)");
+                    state_frame.fields["member_count"] = std::to_string(group_.members.size());
+                    for (size_t i = 0; i < group_.members.size(); ++i) {
+                        std::string k = std::to_string(i);
+                        state_frame.fields["mid_" + k] = group_.members[i].id;
+                        state_frame.fields["mname_" + k] = group_.members[i].name;
+                        state_frame.fields["mos_" + k] = group_.members[i].os;
+                        state_frame.fields["mhost_" + k] = group_.members[i].host;
+                        state_frame.fields["mport_" + k] = std::to_string(group_.members[i].port);
+                        state_frame.fields["mcolor_" + k] = std::to_string(group_.members[i].avatar_color);
+                    }
+                    rebroadcast = true;
+                    toast_msg = (leaving_name.empty() ? "A device" : leaving_name) + " left the group";
+                }
+            } else {
+                // Host closed the group
+                group_ = GroupRoomSnapshot{};
+                pending_joins_.clear();
+                toast_msg = "Host closed the group";
+            }
+        }
+        if (rebroadcast) {
+            publish_group_mdns();
+            broadcast_room_frame(state_frame);
+        }
+        if (!toast_msg.empty() && cbs_copy.on_toast) cbs_copy.on_toast(toast_msg);
     }
     notify_ui();
 }
@@ -1058,16 +1100,35 @@ void TransferEngine::handle_group_control_connection(UniqueSocket, const Frame& 
 void TransferEngine::leave_group() {
     std::string grp_svc;
     bool was_host = false;
+    std::string host_ip;
+    uint16_t host_port = 0;
+    std::string my_id, my_name, room_id;
     {
         std::lock_guard<std::mutex> lk(mu_);
         if (!group_.active) return;
         was_host = group_.is_host;
         grp_svc = "grp_" + group_.room_id;
+        room_id = group_.room_id;
+        host_ip = group_.host.host;
+        host_port = group_.host.port;
+        my_id = device_id_;
+        my_name = display_name_;
     }
     if (was_host) {
         (void)pixelzero::native::Mdns::unpublish(grp_svc);
         Frame leave{.type = "ROOM_LEAVE"};
+        leave.fields["room_id"] = room_id;
         broadcast_room_frame(leave);
+    } else if (!host_ip.empty() && host_port > 0) {
+        // Notify host gracefully so the creator's lobby & other members remove this device immediately
+        Frame leave{.type = "ROOM_LEAVE"};
+        leave.fields["room_id"] = room_id;
+        leave.fields["peer_id"] = my_id;
+        leave.fields["peer_name"] = my_name;
+        auto sock = tcp_connect_timeout(host_ip, host_port, 2000);
+        if (sock.valid()) {
+            (void)send_frame(sock.get(), leave);
+        }
     }
     {
         std::lock_guard<std::mutex> lk(mu_);
