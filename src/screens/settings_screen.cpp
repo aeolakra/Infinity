@@ -154,7 +154,7 @@ Widget build_settings_screen(InfinityStore& store) {
                                 loc_children.push_back(Text("Default Save Location", {.font_size = 17.0f, .weight = FontWeight::Bold, .color = kText}));
                                 loc_children.push_back(Column({
                                     .gap = 3.0f,
-                                    .cross_axis = CrossAxisAlignment::Start,
+                                    .cross_axis = CrossAxisAlignment::Stretch,
                                     .children = {
                                         Text(is_ios ? "Files App · Infinity" : friendly_dir,
                                              {.font_size = 17.5f, .weight = FontWeight::SemiBold, .color = accent,

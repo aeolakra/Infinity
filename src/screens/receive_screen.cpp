@@ -120,7 +120,7 @@ Widget build_receive_screen(InfinityStore& store) {
     }));
     save_row_children.push_back(FlexItem(Column({
         .gap = 3.0f,
-        .cross_axis = CrossAxisAlignment::Start,
+        .cross_axis = CrossAxisAlignment::Stretch,
         .children = {
             Text("Save Location", {.font_size = 13.5f, .color = kMuted}),
             Text(friendly_dir, {
