@@ -1,30 +1,164 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build & bundle Infinity for a connected physical iOS device (arm64)
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SDK_DIR="$(cd "$ROOT_DIR/../.." && pwd)"
-BUILD_DIR="$ROOT_DIR/build-ios-device"
-OUT_DIR="$ROOT_DIR/builds/release/ios"
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SDK_ROOT="$(cd "$ROOT/../.." && pwd)"
+BUILD="$ROOT/build-ios-device"
+OUT_DIR="$ROOT/builds/release/ios"
+APP="$OUT_DIR/Infinity.app"
+SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+CLANG="$(xcrun --sdk iphoneos --find clang++)"
 
-cmake -S "$ROOT_DIR" -B "$BUILD_DIR" -G Ninja \
-  -DCMAKE_SYSTEM_NAME=iOS \
-  -DCMAKE_OSX_SYSROOT=iphoneos \
-  -DCMAKE_OSX_ARCHITECTURES=arm64 \
-  -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DPIXELZERO_ENABLE_DESKTOP_GLFW=OFF
+mkdir -p "$BUILD/obj" "$APP"
 
-cmake --build "$BUILD_DIR" --target pixelzero_infinity -j "$(sysctl -n hw.ncpu)"
+COMMON_FLAGS=(
+  -arch arm64
+  -isysroot "$SDK"
+  -miphoneos-version-min=16.0
+  -O2 -DNDEBUG
+  -DPIXELZERO_DEV_HOT_RELOAD=0
+  -I"$SDK_ROOT/packages/foundation/include"
+  -I"$SDK_ROOT/packages/testing/include"
+  -I"$SDK_ROOT/vendor/freetype/include"
+  -I"$SDK_ROOT/vendor/fonts"
+  -I"$SDK_ROOT/vendor/harfbuzz/include"
+  -I"$SDK_ROOT/vendor/stb"
+  -I"$SDK_ROOT/vendor/lucide"
+  -I"$ROOT/src"
+  -Wno-missing-field-initializers
+)
 
-mkdir -p "$OUT_DIR"
-APP_BUNDLE="$OUT_DIR/Infinity.app"
-rm -rf "$APP_BUNDLE"
-mkdir -p "$APP_BUNDLE"
-cp "$BUILD_DIR/pixelzero_infinity" "$APP_BUNDLE/pixelzero_infinity"
-cp "$ROOT_DIR/ios/Info.plist" "$APP_BUNDLE/Info.plist"
-cp "$ROOT_DIR/logo.png" "$APP_BUNDLE/logo.png"
+CXX_SOURCES=(
+  "$SDK_ROOT/vendor/fonts/google_sans_embedded.cpp"
+  "$SDK_ROOT/vendor/freetype/freetype.cpp"
+  "$SDK_ROOT/vendor/harfbuzz/harfbuzz.cpp"
+  "$SDK_ROOT/packages/foundation/src/app.cpp"
+  "$SDK_ROOT/packages/foundation/src/runtime.cpp"
+  "$SDK_ROOT/packages/foundation/src/router.cpp"
+  "$SDK_ROOT/packages/foundation/src/hot_reload.cpp"
+  "$SDK_ROOT/packages/foundation/src/platform/desktop_platform.cpp"
+  "$SDK_ROOT/packages/foundation/src/platform/native_modules.cpp"
+  "$SDK_ROOT/packages/foundation/src/render/metal_backend.cpp"
+  "$SDK_ROOT/packages/foundation/src/render/vulkan_backend.cpp"
+  "$SDK_ROOT/packages/foundation/src/render/text_engine.cpp"
+  "$SDK_ROOT/packages/foundation/src/ui/pipeline.cpp"
+  "$ROOT/src/net/infinity_proto.cpp"
+  "$ROOT/src/net/transfer_engine.cpp"
+  "$ROOT/src/state/infinity_store.cpp"
+  "$ROOT/src/screens/onboarding_screen.cpp"
+  "$ROOT/src/screens/receive_screen.cpp"
+  "$ROOT/src/screens/send_screen.cpp"
+  "$ROOT/src/screens/transfer_screen.cpp"
+  "$ROOT/src/screens/group_screen.cpp"
+  "$ROOT/src/screens/devices_screen.cpp"
+  "$ROOT/src/screens/history_screen.cpp"
+  "$ROOT/src/screens/settings_screen.cpp"
+  "$ROOT/src/main.cpp"
+)
 
-rm -rf "$BUILD_DIR"
-echo "Built iOS app bundle at: $APP_BUNDLE"
-echo "Sign & install via Xcode or: xcrun devicectl device install app --device <UDID> $APP_BUNDLE"
+OBJS=()
+echo "=== Compiling C++23 sources for Physical iOS Device (iphoneos arm64) ==="
+for src in "${CXX_SOURCES[@]}"; do
+  base="$(basename "$src" .cpp)"
+  obj="$BUILD/obj/${base}.o"
+  OBJS+=("$obj")
+  "$CLANG" -std=c++23 "${COMMON_FLAGS[@]}" -c "$src" -o "$obj" &
+done
+
+echo "=== Compiling Objective-C++ iOS Metal/CoreText/UIKit host (iphoneos) ==="
+IOS_OBJ="$BUILD/obj/ios_host.o"
+OBJS+=("$IOS_OBJ")
+"$CLANG" -std=c++23 -x objective-c++ -fobjc-arc "${COMMON_FLAGS[@]}" -c "$SDK_ROOT/packages/foundation/src/platform/ios_host.mm" -o "$IOS_OBJ" &
+
+wait
+
+echo "=== Linking Infinity.app (iphoneos arm64) ==="
+"$CLANG" -arch arm64 -isysroot "$SDK" -miphoneos-version-min=16.0 \
+  "${OBJS[@]}" \
+  -framework UIKit -framework Foundation -framework Metal -framework MetalKit \
+  -framework CoreGraphics -framework CoreText -framework QuartzCore \
+  -framework AVFoundation -framework CoreMedia -framework MediaPlayer \
+  -framework WebKit -framework UniformTypeIdentifiers -lsqlite3 \
+  -o "$APP/Infinity"
+
+APPICON_DIR="$ROOT/ios/Assets.xcassets/AppIcon.appiconset"
+if [ -f "$APPICON_DIR/AppIcon-1024.png" ]; then
+  cp "$APPICON_DIR/AppIcon-60@3x.png" "$APP/AppIcon60x60@3x.png"
+  cp "$APPICON_DIR/AppIcon-60@2x.png" "$APP/AppIcon60x60@2x.png"
+  cp "$APPICON_DIR/AppIcon-76@2x.png" "$APP/AppIcon76x76@2x.png"
+  cp "$APPICON_DIR/AppIcon-1024.png"  "$APP/AppIcon1024x1024.png"
+fi
+if [ -f "$ROOT/logo.png" ]; then
+  sips -s format png -z 360 360 "$ROOT/logo.png" --out "$APP/SplashLogo@3x.png" >/dev/null
+  sips -s format png -z 240 240 "$ROOT/logo.png" --out "$APP/SplashLogo@2x.png" >/dev/null
+  cp "$ROOT/logo.png" "$APP/logo.png"
+fi
+
+BUNDLE_ID="${IOS_BUNDLE_ID:-com.pixelzero.infinity}"
+cat > "$APP/Info.plist" << EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDisplayName</key><string>Infinity</string>
+  <key>CFBundleExecutable</key><string>Infinity</string>
+  <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>Infinity</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleIcons</key>
+  <dict>
+    <key>CFBundlePrimaryIcon</key>
+    <dict>
+      <key>CFBundleIconFiles</key>
+      <array><string>AppIcon60x60</string></array>
+    </dict>
+  </dict>
+  <key>LSRequiresIPhoneOS</key><true/>
+  <key>UIUserInterfaceStyle</key><string>Dark</string>
+  <key>UIApplicationSupportsIndirectInputEvents</key><true/>
+  <key>UIApplicationSceneManifest</key>
+  <dict>
+    <key>UIApplicationSupportsMultipleScenes</key><false/>
+    <key>UISceneConfigurations</key>
+    <dict>
+      <key>UIWindowSceneSessionRoleApplication</key>
+      <array>
+        <dict>
+          <key>UISceneConfigurationName</key><string>Default Configuration</string>
+          <key>UISceneDelegateClassName</key><string>PixelZeroSceneDelegate</string>
+        </dict>
+      </array>
+    </dict>
+  </dict>
+  <key>UILaunchScreen</key>
+  <dict>
+    <key>UIImageName</key><string>SplashLogo</string>
+    <key>UIImageRespectsSafeAreaInsets</key><true/>
+  </dict>
+  <key>UIFileSharingEnabled</key><true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>Infinity uses your local network to discover nearby devices and transfer files directly over LAN.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_infinity._tcp</string>
+    <string>_infinity-grp._tcp</string>
+  </array>
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+  <key>NSAppTransportSecurity</key>
+  <dict><key>NSAllowsArbitraryLoads</key><true/></dict>
+</dict>
+</plist>
+EOF
+
+rm -rf "$BUILD"
+echo "IOS_BUILD_OK: $APP"
