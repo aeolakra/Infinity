@@ -1,0 +1,11 @@
+[app]
+name = "Infinity"
+package_id = "com.pixelzero.infinity"
+version = "0.1.0"
+build = 1
+description = "Cross-platform LAN & Group file sharing powered by Pixel0"
+
+[branding]
+logo = "logo.png"
+accent = "#00E5FF"
+background = "#090A0D"
