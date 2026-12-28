@@ -133,6 +133,22 @@ cat > "$APP/Contents/Info.plist" << 'EOF'
   <key>CFBundleVersion</key><string>1</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>All Files</string>
+      <key>CFBundleTypeRole</key><string>Viewer</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.item</string>
+        <string>public.data</string>
+        <string>public.content</string>
+        <string>public.image</string>
+        <string>public.movie</string>
+      </array>
+    </dict>
+  </array>
   <key>NSLocalNetworkUsageDescription</key><string>Infinity uses your local network to discover nearby devices and transfer files directly over LAN.</string>
   <key>NSBonjourServices</key>
   <array>

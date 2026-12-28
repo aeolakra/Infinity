@@ -206,6 +206,8 @@ ExpressiveApp create_infinity_app() {
         store.set_staged_files(paths);
         store.set_active_tab(NavTab::Send);
         store.engine().start_discovery();
+        platform::SystemTray::trigger_activate();
+        Navigator::request_rebuild();
         showToast(std::to_string(paths.size()) + " file(s) ready — tap a device to send",
                   Icons.send, accent_of(store.avatar_color()));
     };
