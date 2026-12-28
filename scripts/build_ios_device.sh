@@ -79,7 +79,7 @@ echo "=== Linking Infinity.app (iphoneos arm64) ==="
   -framework UIKit -framework Foundation -framework Metal -framework MetalKit \
   -framework CoreGraphics -framework CoreText -framework QuartzCore \
   -framework AVFoundation -framework CoreMedia -framework MediaPlayer \
-  -framework WebKit -framework UniformTypeIdentifiers -lsqlite3 \
+  -framework WebKit -framework UniformTypeIdentifiers -framework PhotosUI -lsqlite3 \
   -o "$APP/Infinity"
 
 APPICON_DIR="$ROOT/ios/Assets.xcassets/AppIcon.appiconset"
@@ -142,6 +142,21 @@ cat > "$APP/Info.plist" << EOF
   </dict>
   <key>UIFileSharingEnabled</key><true/>
   <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>All Files</string>
+      <key>LSHandlerRank</key><string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.item</string>
+        <string>public.data</string>
+        <string>public.content</string>
+        <string>public.image</string>
+        <string>public.movie</string>
+      </array>
+    </dict>
+  </array>
   <key>NSLocalNetworkUsageDescription</key><string>Infinity uses your local network to discover nearby devices and transfer files directly over LAN.</string>
   <key>NSBonjourServices</key>
   <array>

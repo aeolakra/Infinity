@@ -285,6 +285,27 @@ std::vector<net::HistoryEntry> InfinityStore::history() const {
     return history_;
 }
 
+std::vector<std::string> InfinityStore::staged_files() const {
+    std::lock_guard<std::mutex> lk(state_mu_);
+    return staged_files_;
+}
+
+void InfinityStore::set_staged_files(const std::vector<std::string>& paths) {
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        staged_files_ = paths;
+    }
+    notify_listeners();
+}
+
+void InfinityStore::clear_staged_files() {
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        staged_files_.clear();
+    }
+    notify_listeners();
+}
+
 void InfinityStore::clear_history() {
     {
         std::lock_guard<std::mutex> lk(state_mu_);

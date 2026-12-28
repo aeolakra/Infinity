@@ -47,7 +47,18 @@
         <activity
             android:name="com.pixelzero.bridge.Pixel0PickerActivity"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:exported="false"
-            android:configChanges="orientation|keyboardHidden|screenSize" />
+            android:exported="true"
+            android:configChanges="orientation|keyboardHidden|screenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

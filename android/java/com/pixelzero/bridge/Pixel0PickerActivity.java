@@ -26,6 +26,7 @@ public class Pixel0PickerActivity extends Activity {
 
     public static native void nativeOnFilesPicked(String[] paths);
     public static native void nativeOnDirPicked(String path);
+    public static native void nativeOnSharedFiles(String[] paths);
 
     public static void launchFilePicker(Activity host, boolean allowMultiple) {
         if (host == null) return;
@@ -49,7 +50,37 @@ public class Pixel0PickerActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        String m = getIntent().getStringExtra(EXTRA_MODE);
+        Intent incoming = getIntent();
+        String action = incoming != null ? incoming.getAction() : null;
+        if (Intent.ACTION_SEND.equals(action) || Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            mode = "share";
+            delivered = true;
+            new Thread(() -> {
+                List<String> sharedPaths = new ArrayList<>();
+                if (Intent.ACTION_SEND.equals(action)) {
+                    Uri u = incoming.getParcelableExtra(Intent.EXTRA_STREAM);
+                    String p = copyUriToCache(u);
+                    if (p != null) sharedPaths.add(p);
+                } else {
+                    ArrayList<Uri> uris = incoming.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+                    if (uris != null) {
+                        for (Uri u : uris) {
+                            String p = copyUriToCache(u);
+                            if (p != null) sharedPaths.add(p);
+                        }
+                    }
+                }
+                if (!sharedPaths.isEmpty()) {
+                    try { nativeOnSharedFiles(sharedPaths.toArray(new String[0])); } catch (Throwable ignored) {}
+                }
+                Intent launch = new Intent(this, android.app.NativeActivity.class);
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(launch);
+                finish();
+            }).start();
+            return;
+        }
+        String m = incoming != null ? incoming.getStringExtra(EXTRA_MODE) : null;
         if (m != null) mode = m;
         try {
             if ("dir".equals(mode)) {

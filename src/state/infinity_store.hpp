@@ -57,6 +57,11 @@ public:
     std::string manual_ip_draft;
     std::string group_name_draft;
 
+    // Staged files from Drag-and-Drop or OS Share Sheet
+    [[nodiscard]] std::vector<std::string> staged_files() const;
+    void set_staged_files(const std::vector<std::string>& paths);
+    void clear_staged_files();
+
     // Transfer Engine passthrough
     net::TransferEngine& engine() { return engine_; }
     const net::TransferEngine& engine() const { return engine_; }
@@ -111,6 +116,7 @@ private:
     std::atomic<bool> in_transfer_view_{false};
     int back_warn_count_ = 0;
     std::chrono::steady_clock::time_point last_back_warn_{};
+    std::vector<std::string> staged_files_;
 };
 
 } // namespace infinity

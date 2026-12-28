@@ -201,6 +201,19 @@ ExpressiveApp create_infinity_app() {
         Navigator::request_rebuild();
     });
 
+    auto handle_shared_files = [&store](const std::vector<std::string>& paths) {
+        if (paths.empty()) return;
+        store.set_staged_files(paths);
+        store.set_active_tab(NavTab::Send);
+        store.engine().start_discovery();
+        showToast(std::to_string(paths.size()) + " file(s) ready — tap a device to send",
+                  Icons.send, accent_of(store.avatar_color()));
+    };
+    native::Share::on_incoming_files(handle_shared_files);
+    if (auto initial_files = native::Share::take_initial_incoming_files(); !initial_files.empty()) {
+        handle_shared_files(initial_files);
+    }
+
     std::string initial = store.is_profile_configured() ? "/" : "/onboarding";
 
     return ExpressiveApp{
@@ -222,8 +235,8 @@ ExpressiveApp create_infinity_app() {
             .title_bar = TitleBarStyle::CustomDefault,
             .title_bar_title = "Infinity",
             .title_bar_icon_path = store.logo_path(),
-            .minimize_to_tray_on_close = true,
-            .enable_system_tray = true,
+            .minimize_to_tray_on_close = (compile_time_platform() == TargetPlatform::Windows),
+            .enable_system_tray = (compile_time_platform() == TargetPlatform::Windows),
             .tray_tooltip = "Infinity (Receiving in background)",
             .tray_menu = {
                 TrayMenuItem{.id = "open",     .label = "Open Infinity", .on_click = []() { platform::SystemTray::trigger_activate(); }},
