@@ -454,7 +454,11 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
             if (rx->remaining_files.fetch_sub(1) == 1) {
                 std::lock_guard<std::mutex> lk(mu_);
                 session_.state = TransferState::Completed;
-                session_.status_message = "Saved to " + rx->save_dir;
+                if (pixelzero::compile_time_platform() == pixelzero::TargetPlatform::IOS) {
+                    session_.status_message = "Saved to Files App (On My iPhone / Infinity)";
+                } else {
+                    session_.status_message = "Saved to " + rx->save_dir;
+                }
             }
             notify_ui();
         } else {

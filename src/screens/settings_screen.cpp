@@ -156,8 +156,9 @@ Widget build_settings_screen(InfinityStore& store) {
                                     .gap = 3.0f,
                                     .cross_axis = CrossAxisAlignment::Start,
                                     .children = {
-                                        Text(is_ios ? "Files App (On My iPhone / Infinity)" : friendly_dir,
-                                             {.font_size = 17.5f, .weight = FontWeight::SemiBold, .color = accent}),
+                                        Text(is_ios ? "Files App · Infinity" : friendly_dir,
+                                             {.font_size = 17.5f, .weight = FontWeight::SemiBold, .color = accent,
+                                              .overflow = TextOverflow::Ellipsis, .max_lines = 1}),
                                         Text(is_ios ? "On My iPhone > Infinity (Documents)" : store.save_dir(), {
                                             .font_size = 13.0f,
                                             .color = kMuted,

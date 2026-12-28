@@ -301,7 +301,9 @@ Widget build_transfer_screen(InfinityStore& store) {
                                                         }),
                                                         Text(snap.status_message, {
                                                             .font_size = 12.5f,
-                                                            .color = kMuted
+                                                            .color = kMuted,
+                                                            .overflow = TextOverflow::Ellipsis,
+                                                            .max_lines = 1
                                                         })
                                                     }
                                                 })

@@ -109,7 +109,7 @@ Widget build_receive_screen(InfinityStore& store) {
 
     // Clean Save Destination card (on iOS, always saves to Files App -> On My iPhone / Infinity)
     const bool is_ios = (compile_time_platform() == TargetPlatform::IOS);
-    std::string friendly_dir = is_ios ? "Files App (On My iPhone / Infinity)" : friendly_folder_name(store.save_dir());
+    std::string friendly_dir = is_ios ? "Files App · Infinity" : friendly_folder_name(store.save_dir());
     std::vector<Widget> save_row_children;
     save_row_children.push_back(Container({
         .width = 44.0f,
@@ -126,7 +126,9 @@ Widget build_receive_screen(InfinityStore& store) {
             Text(friendly_dir, {
                 .font_size = 16.5f,
                 .weight = FontWeight::SemiBold,
-                .color = kText
+                .color = kText,
+                .overflow = TextOverflow::Ellipsis,
+                .max_lines = 1
             })
         }
     })));
