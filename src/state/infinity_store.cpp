@@ -214,7 +214,6 @@ void InfinityStore::set_active_tab(NavTab tab) {
     if (tab == NavTab::Send || tab == NavTab::Group || tab == NavTab::Devices) {
         engine_.start_discovery();
     }
-    pixelzero::Navigator::trigger_tab_transition();
     notify_listeners();
 }
 
