@@ -1,47 +1,80 @@
 #include "state/infinity_store.hpp"
 #include "assets/app_logo_embedded.hpp"
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <sstream>
 
 namespace fs = std::filesystem;
 
 namespace infinity {
 
+std::string InfinityStore::generate_uuid_v4() {
+    std::random_device rd;
+    std::mt19937_64 gen(rd());
+    std::uniform_int_distribution<uint64_t> dis;
+    uint64_t a = dis(gen);
+    uint64_t b = dis(gen);
+    // Set RFC 4122 version 4 and variant 10xx bits
+    a = (a & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
+    b = (b & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
+    char buf[40];
+    std::snprintf(buf, sizeof(buf), "%08x-%04x-%04x-%04x-%012llx",
+                  static_cast<uint32_t>(a >> 32),
+                  static_cast<uint32_t>((a >> 16) & 0xFFFF),
+                  static_cast<uint32_t>(a & 0xFFFF),
+                  static_cast<uint32_t>(b >> 48),
+                  static_cast<unsigned long long>(b & 0xFFFFFFFFFFFFULL));
+    return buf;
+}
+
 InfinityStore::InfinityStore() {
     pixelzero::native::FileSystem::set_app_name("Infinity");
     init_logo_file();
 
     auto dev = pixelzero::native::DeviceInfo::get();
-    device_id_ = pixelzero::native::Preferences::get_string("device_id").value_or("");
-    if (device_id_.empty()) {
-        device_id_ = "dev_" + std::to_string(std::hash<std::string>{}(
-            dev.os_name + dev.device_model + std::to_string(
-                std::chrono::steady_clock::now().time_since_epoch().count())) & 0xFFFFFFu);
-        (void)pixelzero::native::Preferences::set_string("device_id", device_id_);
+
+    // Load or generate persistent UUID v4 stored in OS SecureStorage (DPAPI / Keystore / Keychain)
+    auto sec = pixelzero::native::SecureStorage::read("infinity_device_uuid");
+    if (sec.has_value() && !sec->empty()) {
+        device_uuid_ = *sec;
+    } else {
+        device_uuid_ = pixelzero::native::Preferences::get_string("device_uuid").value_or("");
+        if (device_uuid_.empty()) {
+            device_uuid_ = generate_uuid_v4();
+        }
+        (void)pixelzero::native::SecureStorage::write("infinity_device_uuid", device_uuid_);
+        (void)pixelzero::native::Preferences::set_string("device_uuid", device_uuid_);
     }
 
     user_name_ = pixelzero::native::Preferences::get_string("user_name").value_or("");
     avatar_color_ = static_cast<uint32_t>(
-        pixelzero::native::Preferences::get_int("avatar_color").value_or(0x00E5FF));
+        pixelzero::native::Preferences::get_int("avatar_color").value_or(0x1ED760));
     save_dir_ = pixelzero::native::Preferences::get_string("save_dir")
                     .value_or(pixelzero::native::FileSystem::downloads_dir());
     parallel_streams_ = static_cast<int>(
         pixelzero::native::Preferences::get_int("parallel_streams").value_or(3));
 
+    load_known_devices();
     load_history();
 
-    engine_.configure_identity(device_id_, user_name_.empty() ? "Infinity User" : user_name_,
+    engine_.configure_identity(device_uuid_, user_name_.empty() ? "Infinity User" : user_name_,
                                dev.os_name.empty() ? "Device" : dev.os_name, avatar_color_);
     engine_.configure_storage(save_dir_, parallel_streams_);
 
     engine_.set_callbacks({
         .on_state_changed = [this]() {
+            // Sync discovered peers into known_devices table so user can manage permissions
+            for (const auto& p : engine_.discovered_peers()) {
+                record_known_device(p);
+            }
             notify_listeners();
             pixelzero::Navigator::request_rebuild();
         },
         .on_incoming_offer = [this](const net::IncomingOffer& offer) {
+            record_known_device(offer.sender);
             {
                 std::lock_guard<std::mutex> lk(state_mu_);
                 pending_offer_ = offer;
@@ -60,13 +93,19 @@ InfinityStore::InfinityStore() {
             notify_listeners();
         },
         .on_toast = [](const std::string& msg) {
-            pixelzero::showToast(msg, pixelzero::Icons.info, pixelzero::Color::from_rgb(0x00E5FF));
+            pixelzero::showToast(msg, pixelzero::Icons.info, pixelzero::Color::from_rgb(0x1ED760));
         },
         .on_enter_transfer_screen = [this]() {
             back_warn_count_ = 0;
             if (pixelzero::Navigator::current_route() != "/transfer") {
                 pixelzero::Navigator::push("/transfer");
             }
+        },
+        .is_peer_trusted = [this](const std::string& peer_uuid) {
+            return is_device_trusted(peer_uuid);
+        },
+        .on_peer_seen = [this](const net::PeerInfo& peer) {
+            record_known_device(peer);
         }
     });
 
@@ -96,6 +135,11 @@ void InfinityStore::init_logo_file() {
 bool InfinityStore::is_profile_configured() const {
     std::lock_guard<std::mutex> lk(state_mu_);
     return !user_name_.empty();
+}
+
+std::string InfinityStore::device_uuid() const {
+    std::lock_guard<std::mutex> lk(state_mu_);
+    return device_uuid_;
 }
 
 std::string InfinityStore::user_name() const {
@@ -136,7 +180,7 @@ void InfinityStore::save_profile(const std::string& name, uint32_t color) {
     }
     (void)pixelzero::native::Preferences::set_string("user_name", trimmed);
     (void)pixelzero::native::Preferences::set_int("avatar_color", static_cast<int64_t>(color));
-    engine_.configure_identity(device_id_, trimmed, device_os(), color);
+    engine_.configure_identity(device_uuid_, trimmed, device_os(), color);
     engine_.start_discovery();
     engine_.start_receiving();
     notify_listeners();
@@ -167,15 +211,67 @@ void InfinityStore::set_parallel_streams(int count) {
 void InfinityStore::set_active_tab(NavTab tab) {
     if (active_tab_ == tab) return;
     active_tab_ = tab;
-    if (tab == NavTab::Send || tab == NavTab::Devices) {
+    if (tab == NavTab::Send || tab == NavTab::Group || tab == NavTab::Devices) {
         engine_.start_discovery();
     }
     pixelzero::Navigator::trigger_tab_transition();
     notify_listeners();
 }
 
-void InfinityStore::set_devices_subtab(int idx) {
-    devices_subtab_ = (idx == 1) ? 1 : 0;
+std::vector<KnownDevice> InfinityStore::known_devices() const {
+    std::lock_guard<std::mutex> lk(state_mu_);
+    std::vector<KnownDevice> out;
+    out.reserve(known_devices_.size());
+    for (const auto& [_, d] : known_devices_) out.push_back(d);
+    std::sort(out.begin(), out.end(), [](const KnownDevice& a, const KnownDevice& b) {
+        if (a.always_allow != b.always_allow) return a.always_allow > b.always_allow;
+        return a.name < b.name;
+    });
+    return out;
+}
+
+bool InfinityStore::is_device_trusted(const std::string& uuid) const {
+    std::lock_guard<std::mutex> lk(state_mu_);
+    auto it = known_devices_.find(uuid);
+    return it != known_devices_.end() && it->second.always_allow;
+}
+
+void InfinityStore::record_known_device(const net::PeerInfo& peer) {
+    if (peer.id.empty() || peer.id == device_uuid_) return;
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        auto& d = known_devices_[peer.id];
+        if (d.uuid.empty() || d.name != peer.name || d.last_ip != peer.host || d.os != peer.os) {
+            d.uuid = peer.id;
+            d.name = peer.name;
+            d.os = peer.os;
+            d.last_ip = peer.host;
+            d.avatar_color = peer.avatar_color;
+            changed = true;
+            save_known_devices_locked();
+        }
+    }
+    (void)changed;
+}
+
+void InfinityStore::set_device_always_allow(const std::string& uuid, bool allow) {
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        auto it = known_devices_.find(uuid);
+        if (it == known_devices_.end()) return;
+        it->second.always_allow = allow;
+        save_known_devices_locked();
+    }
+    notify_listeners();
+}
+
+void InfinityStore::remove_known_device(const std::string& uuid) {
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        known_devices_.erase(uuid);
+        save_known_devices_locked();
+    }
     notify_listeners();
 }
 
@@ -231,15 +327,13 @@ void InfinityStore::decline_pending_offer() {
 bool InfinityStore::handle_transfer_back_press() {
     if (!engine_.has_active_transfer()) {
         pixelzero::Navigator::clear_back_intercept();
-        return false; // Allow normal pop once completed/cancelled/declined
+        return false;
     }
     auto now = std::chrono::steady_clock::now();
     float dt = std::chrono::duration<float>(now - last_back_warn_).count();
     if (back_warn_count_ > 0 && dt <= 3.0f) {
-        if (back_warn_count_ >= 1) {
-            confirm_cancel_and_leave_transfer();
-            return true;
-        }
+        confirm_cancel_and_leave_transfer();
+        return true;
     }
     back_warn_count_ = 1;
     last_back_warn_ = now;
@@ -254,6 +348,39 @@ void InfinityStore::confirm_cancel_and_leave_transfer() {
     back_warn_count_ = 0;
     if (pixelzero::Navigator::current_route() == "/transfer") {
         pixelzero::Navigator::pop();
+    }
+}
+
+void InfinityStore::load_known_devices() {
+    auto path = fs::path(pixelzero::native::FileSystem::app_data_dir()) / "known_devices.tsv";
+    std::ifstream ifs(path);
+    if (!ifs) return;
+    std::string line;
+    while (std::getline(ifs, line)) {
+        std::vector<std::string> cols;
+        std::stringstream ss(line);
+        std::string item;
+        while (std::getline(ss, item, '\t')) cols.push_back(item);
+        if (cols.size() >= 6) {
+            KnownDevice d{};
+            d.uuid = cols[0];
+            d.name = cols[1];
+            d.os = cols[2];
+            d.last_ip = cols[3];
+            try { d.avatar_color = static_cast<uint32_t>(std::stoul(cols[4])); } catch (...) {}
+            d.always_allow = (cols[5] == "1");
+            known_devices_[d.uuid] = std::move(d);
+        }
+    }
+}
+
+void InfinityStore::save_known_devices_locked() {
+    auto path = fs::path(pixelzero::native::FileSystem::app_data_dir()) / "known_devices.tsv";
+    std::ofstream ofs(path, std::ios::binary | std::ios::trunc);
+    if (!ofs) return;
+    for (const auto& [_, d] : known_devices_) {
+        ofs << d.uuid << '\t' << d.name << '\t' << d.os << '\t'
+            << d.last_ip << '\t' << d.avatar_color << '\t' << (d.always_allow ? "1" : "0") << '\n';
     }
 }
 

@@ -8,7 +8,7 @@ using namespace infinity::ui;
 
 namespace {
 std::string g_name_draft;
-uint32_t g_color_draft = 0x00E5FF;
+uint32_t g_color_draft = 0x1ED760;
 bool g_draft_init = false;
 } // namespace
 
@@ -56,6 +56,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
 
     const auto mq = MediaQuery::of();
     const float card_w = std::min(420.0f, std::max(300.0f, mq.width - 36.0f));
+    const float inner_w = card_w - 56.0f;
 
     return SafeArea(
         Container({
@@ -74,7 +75,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
                                 .gap = 18.0f,
                                 .cross_axis = CrossAxisAlignment::Center,
                                 .children = {
-                                    build_logo_badge(store.logo_path(), 56.0f, 16.0f),
+                                    build_logo_badge(store.logo_path(), 60.0f, 16.0f),
                                     Column({
                                         .gap = 6.0f,
                                         .cross_axis = CrossAxisAlignment::Center,
@@ -111,6 +112,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
                                                 .text = g_name_draft,
                                                 .placeholder = "e.g. Sudarshan's Laptop",
                                                 .leading_icon = Icons.user,
+                                                .width = inner_w,
                                                 .on_changed = [](const std::string& v) {
                                                     g_name_draft = v;
                                                 },
@@ -123,8 +125,9 @@ Widget build_onboarding_screen(InfinityStore& store) {
                                     }),
                                     Button({
                                         .label = "Continue",
-                                        .height = 50.0f,
-                                        .corner_radius = 14.0f,
+                                        .width = inner_w,
+                                        .height = 48.0f,
+                                        .corner_radius = 24.0f,
                                         .color = Color::from_rgb(g_color_draft),
                                         .text_color = kBg,
                                         .on_tap = submit

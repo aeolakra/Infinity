@@ -7,348 +7,143 @@ using namespace pixelzero;
 using namespace infinity::ui;
 
 Widget build_devices_screen(InfinityStore& store) {
-    int sub = store.devices_subtab();
-    auto peers = store.engine().discovered_peers();
-    auto groups = store.engine().discovered_groups();
-    auto grp = store.engine().group_snapshot();
+    auto devices = store.known_devices();
+    std::string my_uuid = store.device_uuid();
 
     std::vector<Widget> body;
     body.push_back(build_page_header(
-        "Devices & Groups",
-        "Manage nearby LAN peers or host a multi-device Group room"
+        "Devices & Permissions",
+        "Manage trusted devices by UUID for automatic background transfers"
     ));
 
-    // Segmented Tab Switcher
-    auto seg_btn = [&](const std::string& label, int idx) {
-        bool active = (sub == idx);
-        return FlexItem(GestureDetector(
-            GestureCallbacks{.on_tap = [&store, idx]() { store.set_devices_subtab(idx); }},
-            Container({
-                .height = 40.0f,
-                .corner_radius = 10.0f,
-                .color = active ? kAccent : Color{0, 0, 0, 0},
-                .children = {
-                    Center(Text(label, {
-                        .font_size = 13.0f,
-                        .weight = FontWeight::Bold,
-                        .color = active ? kBg : kMuted
-                    }))
-                }
-            })
-        ));
-    };
-
+    // Local Device Secure UUID Card
     body.push_back(Container({
-        .padding = EdgeInsets::all(4.0f),
-        .corner_radius = 13.0f,
+        .padding = EdgeInsets::all(18.0f),
+        .corner_radius = 18.0f,
         .border_width = 1.0f,
         .color = kSurface,
         .border_color = kBorder,
         .children = {
             Row({
-                .gap = 4.0f,
+                .gap = 12.0f,
+                .cross_axis = CrossAxisAlignment::Center,
                 .children = {
-                    seg_btn("Nearby (" + std::to_string(peers.size()) + ")", 0),
-                    seg_btn(grp.active ? "Group Active" : ("Groups (" + std::to_string(groups.size()) + ")"), 1)
+                    Container({
+                        .width = 42.0f,
+                        .height = 42.0f,
+                        .corner_radius = 12.0f,
+                        .color = kAccent.with_alpha(26),
+                        .children = { Center(Icon(Icons.shield, {.size = 20.0f, .color = kAccent})) }
+                    }),
+                    FlexItem(Column({
+                        .gap = 2.0f,
+                        .cross_axis = CrossAxisAlignment::Start,
+                        .children = {
+                            Text("This Device UUID (Secure Storage)", {.font_size = 12.0f, .weight = FontWeight::Bold, .color = kMuted}),
+                            Text(my_uuid, {
+                                .font_size = 13.0f,
+                                .weight = FontWeight::Medium,
+                                .color = kText,
+                                .overflow = TextOverflow::Ellipsis,
+                                .max_lines = 1
+                            })
+                        }
+                    })),
+                    GestureDetector(
+                        GestureCallbacks{.on_tap = [my_uuid]() {
+                            (void)native::Clipboard::copy(my_uuid);
+                            showToast("Device UUID copied", Icons.copy, kAccent);
+                        }},
+                        Container({
+                            .padding = EdgeInsets::symmetric(10.0f, 8.0f),
+                            .corner_radius = 10.0f,
+                            .color = kSurfaceHi,
+                            .children = { Icon(Icons.copy, {.size = 16.0f, .color = kText}) }
+                        })
+                    )
                 }
             })
         }
     }));
 
-    if (sub == 0) {
-        if (peers.empty()) {
+    body.push_back(Text("Known Devices (" + std::to_string(devices.size()) + ")",
+                        {.font_size = 13.5f, .weight = FontWeight::Bold, .color = kMuted}));
+
+    if (devices.empty()) {
+        body.push_back(Container({
+            .padding = EdgeInsets::all(28.0f),
+            .corner_radius = 18.0f,
+            .border_width = 1.0f,
+            .color = kSurface,
+            .border_color = kBorder,
+            .children = {
+                Column({
+                    .gap = 8.0f,
+                    .cross_axis = CrossAxisAlignment::Center,
+                    .children = {
+                        Icon(Icons.shield, {.size = 32.0f, .color = kMuted}),
+                        Text("No devices paired yet", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
+                        Text("Devices discovered on your LAN or that send you files appear here so you can grant Always Allow permission.",
+                             {.font_size = 12.5f, .color = kMuted})
+                    }
+                })
+            }
+        }));
+    } else {
+        for (const auto& d : devices) {
+            std::string uid = d.uuid;
+            bool allowed = d.always_allow;
+            std::string short_id = uid.size() > 8 ? uid.substr(0, 8) : uid;
+
             body.push_back(Container({
-                .padding = EdgeInsets::all(28.0f),
-                .corner_radius = 18.0f,
+                .padding = EdgeInsets::all(16.0f),
+                .corner_radius = 16.0f,
                 .border_width = 1.0f,
                 .color = kSurface,
-                .border_color = kBorder,
+                .border_color = allowed ? kAccent.with_alpha(95) : kBorder,
                 .children = {
-                    Column({
-                        .gap = 8.0f,
+                    Row({
+                        .gap = 12.0f,
                         .cross_axis = CrossAxisAlignment::Center,
                         .children = {
-                            Icon(Icons.wifi, {.size = 32.0f, .color = kMuted}),
-                            Text("No nearby devices detected", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
-                            Text("Make sure other devices are on the same LAN with Receive mode enabled.",
-                                 {.font_size = 12.5f, .color = kMuted})
+                            build_avatar(d.avatar_color, 46.0f),
+                            FlexItem(Column({
+                                .gap = 3.0f,
+                                .cross_axis = CrossAxisAlignment::Start,
+                                .children = {
+                                    Text(d.name, {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
+                                    Text(d.os + "  |  " + d.last_ip + "  |  ID " + short_id,
+                                         {.font_size = 11.5f, .color = kMuted, .overflow = TextOverflow::Ellipsis, .max_lines = 1}),
+                                    Text(allowed ? "Always Allow (Auto-Accept enabled)" : "Ask before receiving",
+                                         {.font_size = 11.5f, .weight = FontWeight::SemiBold, .color = allowed ? kAccent : kMuted})
+                                }
+                            })),
+                            Switch({
+                                .key = "trust_" + uid,
+                                .value = allowed,
+                                .on_tap = [&store, uid, allowed, name = d.name]() {
+                                    store.set_device_always_allow(uid, !allowed);
+                                    showToast(!allowed ? ("Always Allow enabled for " + name)
+                                                       : ("Switched " + name + " to Ask Every Time"),
+                                              Icons.shield, !allowed ? kAccent : kMuted);
+                                }
+                            }),
+                            GestureDetector(
+                                GestureCallbacks{.on_tap = [&store, uid]() {
+                                    store.remove_known_device(uid);
+                                    showToast("Device removed", Icons.trash, kMuted);
+                                }},
+                                Container({
+                                    .padding = EdgeInsets::all(8.0f),
+                                    .corner_radius = 10.0f,
+                                    .color = kSurfaceHi,
+                                    .children = { Icon(Icons.trash, {.size = 15.0f, .color = kMuted}) }
+                                })
+                            )
                         }
                     })
                 }
             }));
-        } else {
-            for (const auto& p : peers) {
-                body.push_back(Container({
-                    .padding = EdgeInsets::all(16.0f),
-                    .corner_radius = 16.0f,
-                    .border_width = 1.0f,
-                    .color = kSurface,
-                    .border_color = kBorder,
-                    .children = {
-                        Row({
-                            .gap = 12.0f,
-                            .cross_axis = CrossAxisAlignment::Center,
-                            .children = {
-                                build_avatar(p.avatar_color, 46.0f),
-                                FlexItem(Column({
-                                    .gap = 2.0f,
-                                    .cross_axis = CrossAxisAlignment::Start,
-                                    .children = {
-                                        Text(p.name, {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
-                                        Text(p.os + "  |  " + p.host, {.font_size = 12.0f, .color = kMuted})
-                                    }
-                                })),
-                                build_pill("ONLINE", kSuccess)
-                            }
-                        })
-                    }
-                }));
-            }
-        }
-    } else {
-        if (grp.active) {
-            std::vector<Widget> room_children;
-            room_children.push_back(Row({
-                .main_axis = MainAxisAlignment::SpaceBetween,
-                .cross_axis = CrossAxisAlignment::Center,
-                .children = {
-                    FlexItem(Column({
-                        .gap = 2.0f,
-                        .cross_axis = CrossAxisAlignment::Start,
-                        .children = {
-                            Text(grp.room_name, {.font_size = 18.0f, .weight = FontWeight::Bold, .color = kText}),
-                            Text(grp.status_text, {.font_size = 12.5f, .color = kMuted})
-                        }
-                    })),
-                    build_pill(grp.in_transfer_mode ? "TRANSFER MODE" : "LOBBY",
-                               grp.in_transfer_mode ? kSuccess : kAccent)
-                }
-            }));
-
-            room_children.push_back(Text("Members (" + std::to_string(grp.members.size()) + ")",
-                                         {.font_size = 13.0f, .weight = FontWeight::Bold, .color = kMuted}));
-            for (const auto& m : grp.members) {
-                room_children.push_back(Container({
-                    .padding = EdgeInsets::all(12.0f),
-                    .corner_radius = 12.0f,
-                    .color = kSurfaceHi,
-                    .children = {
-                        Row({
-                            .gap = 10.0f,
-                            .cross_axis = CrossAxisAlignment::Center,
-                            .children = {
-                                build_avatar(m.avatar_color, 38.0f),
-                                FlexItem(Column({
-                                    .gap = 2.0f,
-                                    .cross_axis = CrossAxisAlignment::Start,
-                                    .children = {
-                                        Text(m.name, {.font_size = 14.0f, .weight = FontWeight::SemiBold, .color = kText}),
-                                        Text(m.os + "  |  " + m.host, {.font_size = 11.5f, .color = kMuted})
-                                    }
-                                }))
-                            }
-                        })
-                    }
-                }));
-            }
-
-            if (grp.is_host && !grp.pending_requests.empty()) {
-                room_children.push_back(Text("Join Requests (" + std::to_string(grp.pending_requests.size()) + ")",
-                                             {.font_size = 13.0f, .weight = FontWeight::Bold, .color = kWarning}));
-                for (const auto& req : grp.pending_requests) {
-                    std::string rid = req.req_id;
-                    room_children.push_back(Container({
-                        .padding = EdgeInsets::all(12.0f),
-                        .corner_radius = 12.0f,
-                        .border_width = 1.0f,
-                        .color = kSurfaceHi,
-                        .border_color = kWarning.with_alpha(95),
-                        .children = {
-                            Row({
-                                .gap = 10.0f,
-                                .cross_axis = CrossAxisAlignment::Center,
-                                .children = {
-                                    build_avatar(req.peer.avatar_color, 38.0f),
-                                    FlexItem(Column({
-                                        .gap = 2.0f,
-                                        .cross_axis = CrossAxisAlignment::Start,
-                                        .children = {
-                                            Text(req.peer.name, {.font_size = 14.0f, .weight = FontWeight::Bold, .color = kText}),
-                                            Text(req.peer.os + " wants to join", {.font_size = 11.5f, .color = kMuted})
-                                        }
-                                    })),
-                                    Button({
-                                        .label = "Reject",
-                                        .width = 74.0f,
-                                        .height = 34.0f,
-                                        .corner_radius = 10.0f,
-                                        .color = kDanger.with_alpha(38),
-                                        .text_color = kDanger,
-                                        .on_tap = [&store, rid]() { store.engine().respond_to_join_request(rid, false); }
-                                    }),
-                                    Button({
-                                        .label = "Accept",
-                                        .width = 74.0f,
-                                        .height = 34.0f,
-                                        .corner_radius = 10.0f,
-                                        .color = kSuccess,
-                                        .text_color = kBg,
-                                        .on_tap = [&store, rid]() { store.engine().respond_to_join_request(rid, true); }
-                                    })
-                                }
-                            })
-                        }
-                    }));
-                }
-            }
-
-            if (!grp.in_transfer_mode && grp.is_host) {
-                room_children.push_back(Button({
-                    .label = "Start Group Transfer Mode",
-                    .height = 48.0f,
-                    .corner_radius = 14.0f,
-                    .color = kAccent,
-                    .text_color = kBg,
-                    .on_tap = [&store]() { store.engine().start_group_transfer_mode(); }
-                }));
-            } else if (grp.in_transfer_mode) {
-                room_children.push_back(Button({
-                    .label = "Pick & Send Files to All Members",
-                    .height = 48.0f,
-                    .corner_radius = 14.0f,
-                    .color = kSuccess,
-                    .text_color = kBg,
-                    .on_tap = [&store]() {
-                        auto res = native::FilePicker::pick_files({}, true);
-                        if (res.has_value() && !res->empty()) {
-                            store.engine().send_files_to_group(*res);
-                        }
-                    }
-                }));
-            }
-
-            room_children.push_back(Button({
-                .label = grp.is_host ? "Close Group" : "Leave Group",
-                .height = 44.0f,
-                .corner_radius = 12.0f,
-                .color = kDanger.with_alpha(32),
-                .text_color = kDanger,
-                .on_tap = [&store]() { store.engine().leave_group(); }
-            }));
-
-            body.push_back(Container({
-                .padding = EdgeInsets::all(20.0f),
-                .corner_radius = 20.0f,
-                .border_width = 1.0f,
-                .color = kSurface,
-                .border_color = kAccent.with_alpha(95),
-                .children = {
-                    Column({
-                        .gap = 12.0f,
-                        .cross_axis = CrossAxisAlignment::Stretch,
-                        .children = std::move(room_children)
-                    })
-                }
-            }));
-        } else {
-            body.push_back(Container({
-                .padding = EdgeInsets::all(18.0f),
-                .corner_radius = 18.0f,
-                .border_width = 1.0f,
-                .color = kSurface,
-                .border_color = kBorder,
-                .children = {
-                    Column({
-                        .gap = 12.0f,
-                        .cross_axis = CrossAxisAlignment::Stretch,
-                        .children = {
-                            Text("Create a Group Room", {.font_size = 16.0f, .weight = FontWeight::Bold, .color = kText}),
-                            Text("Broadcast your group via mDNS so nearby devices can request to join. Any member can send files to everyone else at once.",
-                                 {.font_size = 12.5f, .color = kMuted}),
-                            Row({
-                                .gap = 10.0f,
-                                .cross_axis = CrossAxisAlignment::Center,
-                                .children = {
-                                    FlexItem(TextField({
-                                        .key = "group_name_input",
-                                        .text = store.group_name_draft,
-                                        .placeholder = "Group name (e.g. Design Sync)",
-                                        .leading_icon = Icons.users,
-                                        .on_changed = [&store](const std::string& v) { store.group_name_draft = v; }
-                                    })),
-                                    Button({
-                                        .label = "Create",
-                                        .width = 96.0f,
-                                        .height = 44.0f,
-                                        .corner_radius = 12.0f,
-                                        .color = kAccent,
-                                        .text_color = kBg,
-                                        .on_tap = [&store]() {
-                                            if (store.engine().create_group(store.group_name_draft)) {
-                                                showToast("Group lobby created", Icons.users, kSuccess);
-                                            }
-                                        }
-                                    })
-                                }
-                            })
-                        }
-                    })
-                }
-            }));
-
-            body.push_back(Text("Available Groups on LAN", {.font_size = 14.0f, .weight = FontWeight::Bold, .color = kMuted}));
-            if (groups.empty()) {
-                body.push_back(Container({
-                    .padding = EdgeInsets::all(24.0f),
-                    .corner_radius = 16.0f,
-                    .border_width = 1.0f,
-                    .color = kSurface,
-                    .border_color = kBorder,
-                    .children = {
-                        Center(Text("No active groups discovered yet", {.font_size = 13.0f, .color = kMuted}))
-                    }
-                }));
-            } else {
-                for (const auto& g : groups) {
-                    body.push_back(Container({
-                        .padding = EdgeInsets::all(16.0f),
-                        .corner_radius = 16.0f,
-                        .border_width = 1.0f,
-                        .color = kSurface,
-                        .border_color = kBorder,
-                        .children = {
-                            Row({
-                                .gap = 12.0f,
-                                .cross_axis = CrossAxisAlignment::Center,
-                                .children = {
-                                    build_avatar(g.avatar_color, 46.0f),
-                                    FlexItem(Column({
-                                        .gap = 2.0f,
-                                        .cross_axis = CrossAxisAlignment::Start,
-                                        .children = {
-                                            Text(g.room_name, {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
-                                            Text("Host: " + g.name + "  |  " + std::to_string(g.member_count) + " member(s)",
-                                                 {.font_size = 12.0f, .color = kMuted})
-                                        }
-                                    })),
-                                    Button({
-                                        .label = "Join",
-                                        .width = 76.0f,
-                                        .height = 38.0f,
-                                        .corner_radius = 10.0f,
-                                        .color = kAccent,
-                                        .text_color = kBg,
-                                        .on_tap = [&store, g]() {
-                                            showToast("Sent join request to " + g.room_name, Icons.users, kAccent);
-                                            store.engine().join_group(g);
-                                        }
-                                    })
-                                }
-                            })
-                        }
-                    }));
-                }
-            }
         }
     }
 

@@ -7,6 +7,7 @@
 
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace infinity {
@@ -14,9 +15,19 @@ namespace infinity {
 enum class NavTab : int {
     Receive = 0,
     Send = 1,
-    History = 2,
+    Group = 2,
     Devices = 3,
-    Settings = 4
+    History = 4,
+    Settings = 5
+};
+
+struct KnownDevice {
+    std::string uuid;
+    std::string name;
+    std::string os;
+    std::string last_ip;
+    uint32_t avatar_color = 0x1ED760;
+    bool always_allow = false;
 };
 
 class InfinityStore : public pixelzero::ChangeNotifier {
@@ -26,6 +37,7 @@ public:
 
     // Onboarding & Profile
     [[nodiscard]] bool is_profile_configured() const;
+    [[nodiscard]] std::string device_uuid() const;
     [[nodiscard]] std::string user_name() const;
     [[nodiscard]] uint32_t avatar_color() const;
     [[nodiscard]] std::string device_os() const;
@@ -40,17 +52,21 @@ public:
     // Navigation & UI state
     [[nodiscard]] NavTab active_tab() const { return active_tab_; }
     void set_active_tab(NavTab tab);
-    [[nodiscard]] int devices_subtab() const { return devices_subtab_; } // 0 = Nearby, 1 = Groups
-    void set_devices_subtab(int idx);
 
-    // Manual IP connect draft & Selected files draft
+    // Manual IP connect & Group name drafts
     std::string manual_ip_draft;
     std::string group_name_draft;
-    std::vector<std::string> pending_send_files;
 
     // Transfer Engine passthrough
     net::TransferEngine& engine() { return engine_; }
     const net::TransferEngine& engine() const { return engine_; }
+
+    // Known Devices & Trust Permissions (UUID-based Always Allow)
+    [[nodiscard]] std::vector<KnownDevice> known_devices() const;
+    [[nodiscard]] bool is_device_trusted(const std::string& uuid) const;
+    void record_known_device(const net::PeerInfo& peer);
+    void set_device_always_allow(const std::string& uuid, bool allow);
+    void remove_known_device(const std::string& uuid);
 
     // History persistence
     [[nodiscard]] std::vector<net::HistoryEntry> history() const;
@@ -62,27 +78,30 @@ public:
     void accept_pending_offer();
     void decline_pending_offer();
 
-    // Active Transfer Back Guard (returns true if back was intercepted)
+    // Active Transfer Back Guard
     bool handle_transfer_back_press();
     void confirm_cancel_and_leave_transfer();
 
 private:
+    static std::string generate_uuid_v4();
     void init_logo_file();
     void load_history();
     void save_history_locked();
+    void load_known_devices();
+    void save_known_devices_locked();
 
     net::TransferEngine engine_;
     mutable std::mutex state_mu_;
-    std::string device_id_;
+    std::string device_uuid_;
     std::string user_name_;
-    uint32_t avatar_color_ = 0x00E5FF;
+    uint32_t avatar_color_ = 0x1ED760;
     std::string save_dir_;
     int parallel_streams_ = 3;
     std::string logo_path_;
 
     NavTab active_tab_ = NavTab::Receive;
-    int devices_subtab_ = 0;
 
+    std::unordered_map<std::string, KnownDevice> known_devices_;
     std::vector<net::HistoryEntry> history_;
     bool has_offer_ = false;
     net::IncomingOffer pending_offer_{};

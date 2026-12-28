@@ -135,8 +135,7 @@ Widget build_receive_screen(InfinityStore& store) {
     // Group Sharing shortcut
     content.push_back(GestureDetector(
         GestureCallbacks{.on_tap = [&store]() {
-            store.set_devices_subtab(1);
-            store.set_active_tab(NavTab::Devices);
+            store.set_active_tab(NavTab::Group);
         }},
         Container({
             .padding = EdgeInsets::all(18.0f),

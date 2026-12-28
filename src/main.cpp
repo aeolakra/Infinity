@@ -1,4 +1,5 @@
 #include "screens/devices_screen.hpp"
+#include "screens/group_screen.hpp"
 #include "screens/history_screen.hpp"
 #include "screens/onboarding_screen.hpp"
 #include "screens/receive_screen.hpp"
@@ -16,24 +17,25 @@ using namespace pixelzero;
 using namespace infinity;
 using namespace infinity::ui;
 
+// Exact Pixel0Music Navigation Item design (crisp white active, #9E9EA6 inactive, subtle white pill on desktop rail)
 Widget build_nav_item(IconData icon, const std::string& label, bool active,
                       std::function<void()> on_tap, bool vertical_rail) {
-    Color fg = active ? kAccent : kMuted;
+    Color fg = active ? Color::from_rgb(0xFFFFFF) : Color::from_rgb(0x9E9EA6);
     Widget item = GestureDetector(
         GestureCallbacks{.on_tap = std::move(on_tap)},
         Container({
-            .height = vertical_rail ? 58.0f : 54.0f,
+            .height = vertical_rail ? 58.0f : 52.0f,
             .padding = EdgeInsets::symmetric(4.0f, 4.0f),
             .corner_radius = 12.0f,
-            .color = (vertical_rail && active) ? kAccent.with_alpha(22) : Color{0, 0, 0, 0},
+            .color = (vertical_rail && active) ? Color{255, 255, 255, 18} : Color{0, 0, 0, 0},
             .children = {
                 Center(Column({
                     .gap = 3.0f,
                     .cross_axis = CrossAxisAlignment::Center,
                     .children = {
-                        Icon(icon, {.size = 20.0f, .color = fg}),
+                        Icon(icon, {.size = 22.0f, .color = fg}),
                         Text(label, {
-                            .font_size = 10.5f,
+                            .font_size = 11.0f,
                             .weight = active ? FontWeight::Bold : FontWeight::Medium,
                             .color = fg
                         })
@@ -54,8 +56,9 @@ Widget build_main_shell(InfinityStore& store) {
     switch (store.active_tab()) {
         case NavTab::Receive:  active_page = build_receive_screen(store); break;
         case NavTab::Send:     active_page = build_send_screen(store); break;
-        case NavTab::History:  active_page = build_history_screen(store); break;
+        case NavTab::Group:    active_page = build_group_screen(store); break;
         case NavTab::Devices:  active_page = build_devices_screen(store); break;
+        case NavTab::History:  active_page = build_history_screen(store); break;
         case NavTab::Settings: active_page = build_settings_screen(store); break;
     }
 
@@ -66,21 +69,52 @@ Widget build_main_shell(InfinityStore& store) {
             }, rail);
             return rail ? std::move(w) : FlexItem(std::move(w));
         };
-        return {
-            tab(Icons.download, "Receive",  NavTab::Receive),
-            tab(Icons.send,     "Send",     NavTab::Send),
-            tab(Icons.clock,    "History",  NavTab::History),
-            tab(Icons.users,    "Devices",  NavTab::Devices),
-            tab(Icons.settings, "Settings", NavTab::Settings)
-        };
+        std::vector<Widget> list;
+        list.push_back(tab(Icons.download, "Receive", NavTab::Receive));
+        list.push_back(tab(Icons.send,     "Send",    NavTab::Send));
+        list.push_back(tab(Icons.users,    "Group",   NavTab::Group));
+        list.push_back(tab(Icons.shield,   "Devices", NavTab::Devices));
+        list.push_back(tab(Icons.clock,    "History", NavTab::History));
+        if (rail) {
+            list.push_back(tab(Icons.settings, "Settings", NavTab::Settings));
+        }
+        return list;
     };
+
+    // Clean Pixel0Music-style top header on mobile: [Logo] Infinity ---- [Settings]
+    Widget mobile_header = Padding({
+        .padding = EdgeInsets{.left = 18.0f, .top = 10.0f, .right = 18.0f, .bottom = 4.0f},
+        .children = {
+            Row({
+                .cross_axis = CrossAxisAlignment::Center,
+                .children = {
+                    build_logo_badge(store.logo_path(), 34.0f, 9.0f),
+                    SizedBox({.width = 10.0f, .height = 1.0f}),
+                    Text("Infinity", {.font_size = 20.0f, .weight = FontWeight::Bold, .color = kText}),
+                    Spacer(),
+                    GestureDetector(
+                        GestureCallbacks{.on_tap = [&store]() { store.set_active_tab(NavTab::Settings); }},
+                        Container({
+                            .width = 36.0f,
+                            .height = 36.0f,
+                            .corner_radius = 18.0f,
+                            .border_width = 1.0f,
+                            .color = store.active_tab() == NavTab::Settings ? kAccent.with_alpha(32) : kSurface,
+                            .border_color = store.active_tab() == NavTab::Settings ? kAccent : kBorder,
+                            .children = { Center(Icon(Icons.settings, {.size = 18.0f, .color = kText})) }
+                        })
+                    )
+                }
+            })
+        }
+    });
 
     Widget shell;
     if (use_rail) {
         std::vector<Widget> rail_items;
         rail_items.push_back(Padding({
             .padding = EdgeInsets{.top = 12.0f, .bottom = 14.0f},
-            .children = { Center(build_logo_badge(store.logo_path(), 38.0f, 11.0f)) }
+            .children = { Center(build_logo_badge(store.logo_path(), 38.0f, 10.0f)) }
         }));
         for (auto& t : make_tabs(true)) rail_items.push_back(std::move(t));
 
@@ -88,10 +122,10 @@ Widget build_main_shell(InfinityStore& store) {
             .cross_axis = CrossAxisAlignment::Stretch,
             .children = {
                 Container({
-                    .width = 84.0f,
-                    .padding = EdgeInsets::symmetric(8.0f, 10.0f),
+                    .width = 78.0f,
+                    .padding = EdgeInsets::symmetric(6.0f, 10.0f),
                     .border_width = 1.0f,
-                    .color = kSurface,
+                    .color = Color::from_rgb(0x0D0D0D),
                     .border_color = kBorder,
                     .children = {
                         Column({
@@ -111,14 +145,15 @@ Widget build_main_shell(InfinityStore& store) {
         shell = SafeArea(Column({
             .cross_axis = CrossAxisAlignment::Stretch,
             .children = {
+                std::move(mobile_header),
                 FlexItem(Container({
                     .color = kBg,
                     .children = { std::move(active_page) }
                 })),
                 Container({
-                    .padding = EdgeInsets::symmetric(6.0f, 6.0f),
+                    .padding = EdgeInsets::symmetric(4.0f, 4.0f),
                     .border_width = 1.0f,
-                    .color = kSurface,
+                    .color = Color::from_rgb(0x0D0D0D),
                     .border_color = kBorder,
                     .children = {
                         Row({
@@ -171,9 +206,9 @@ ExpressiveApp create_infinity_app() {
             .title_bar = TitleBarStyle::CustomDefault,
             .title_bar_title = "Infinity",
             .title_bar_icon_path = store.logo_path(),
-            .minimize_to_tray_on_close = false,
+            .minimize_to_tray_on_close = true,
             .enable_system_tray = true,
-            .tray_tooltip = "Infinity File Share",
+            .tray_tooltip = "Infinity (Receiving in background)",
             .tray_menu = {
                 TrayMenuItem{.id = "open",     .label = "Open Infinity", .on_click = []() { platform::SystemTray::trigger_activate(); }},
                 TrayMenuItem{.id = "sep1",     .is_separator = true},
@@ -185,7 +220,11 @@ ExpressiveApp create_infinity_app() {
                     platform::SystemTray::trigger_activate();
                     Provider<InfinityStore>::of().set_active_tab(NavTab::Send);
                 }},
-                TrayMenuItem{.id = "devices",  .label = "Devices & Groups", .on_click = []() {
+                TrayMenuItem{.id = "group",    .label = "Group Sharing", .on_click = []() {
+                    platform::SystemTray::trigger_activate();
+                    Provider<InfinityStore>::of().set_active_tab(NavTab::Group);
+                }},
+                TrayMenuItem{.id = "devices",  .label = "Devices",       .on_click = []() {
                     platform::SystemTray::trigger_activate();
                     Provider<InfinityStore>::of().set_active_tab(NavTab::Devices);
                 }},
@@ -213,4 +252,4 @@ ExpressiveApp create_infinity_app() {
 
 } // namespace
 
-PIXELZERO_RUN_APP(create_infinity_app)
+PIXELZERO_RUN_APP(create_infinity_app);

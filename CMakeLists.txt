@@ -15,6 +15,7 @@ pixelzero_add_app(pixelzero_infinity
         src/screens/receive_screen.cpp
         src/screens/send_screen.cpp
         src/screens/transfer_screen.cpp
+        src/screens/group_screen.cpp
         src/screens/devices_screen.cpp
         src/screens/history_screen.cpp
         src/screens/settings_screen.cpp

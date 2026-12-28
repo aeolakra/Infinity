@@ -99,6 +99,8 @@ public:
         std::function<void(const HistoryEntry&)> on_history_entry;
         std::function<void(const std::string&)> on_toast;
         std::function<void()> on_enter_transfer_screen;
+        std::function<bool(const std::string& peer_uuid)> is_peer_trusted;
+        std::function<void(const PeerInfo& peer)> on_peer_seen;
     };
 
     TransferEngine();

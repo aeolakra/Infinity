@@ -139,15 +139,36 @@ Widget build_settings_screen(InfinityStore& store) {
                                     Text(store.save_dir(), {.font_size = 13.0f, .color = kAccent}),
                                     Text("Incoming files stream via temporary .infinity.part files and commit atomically to your Downloads folder (or Files app Documents on iOS).",
                                          {.font_size = 12.0f, .color = kMuted}),
-                                    Button({
-                                        .label = "Reset to Default Downloads Folder",
-                                        .height = 42.0f,
-                                        .corner_radius = 12.0f,
-                                        .color = kSurfaceHi,
-                                        .text_color = kText,
-                                        .on_tap = [&store]() {
-                                            store.set_save_dir(native::FileSystem::downloads_dir());
-                                            showToast("Reset to Downloads folder", Icons.folder, kAccent);
+                                    Row({
+                                        .gap = 10.0f,
+                                        .children = {
+                                            FlexItem(Button({
+                                                .label = "Choose Folder",
+                                                .height = 42.0f,
+                                                .corner_radius = 21.0f,
+                                                .color = kAccent,
+                                                .text_color = kBg,
+                                                .on_tap = [&store]() {
+                                                    auto res = native::FilePicker::pick_directory();
+                                                    if (res.has_value() && !res->empty()) {
+                                                        store.set_save_dir(*res);
+                                                        showToast("Save folder updated", Icons.folder, kSuccess);
+                                                    } else if (!res.has_value() && res.error().domain != ErrorDomain::Cancelled) {
+                                                        showToast("Folder picker not available on this OS", Icons.info, kMuted);
+                                                    }
+                                                }
+                                            })),
+                                            FlexItem(Button({
+                                                .label = "Reset to Downloads",
+                                                .height = 42.0f,
+                                                .corner_radius = 21.0f,
+                                                .color = kSurfaceHi,
+                                                .text_color = kText,
+                                                .on_tap = [&store]() {
+                                                    store.set_save_dir(native::FileSystem::downloads_dir());
+                                                    showToast("Reset to Downloads folder", Icons.folder, kAccent);
+                                                }
+                                            }))
                                         }
                                     })
                                 }

@@ -4,62 +4,76 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace infinity::ui {
 
 using namespace pixelzero;
 
-inline constexpr Color kBg        = Color::from_rgb(0x090A0D);
-inline constexpr Color kSurface   = Color::from_rgb(0x13151B);
-inline constexpr Color kSurfaceHi = Color::from_rgb(0x1B1E27);
-inline constexpr Color kBorder    = Color::from_rgb(0x252936);
-inline constexpr Color kText      = Color::from_rgb(0xF5F7FA);
-inline constexpr Color kMuted     = Color::from_rgb(0x8F96A6);
-inline constexpr Color kAccent    = Color::from_rgb(0x00E5FF);
-inline constexpr Color kSuccess   = Color::from_rgb(0x22C55E);
-inline constexpr Color kWarning   = Color::from_rgb(0xF59E0B);
-inline constexpr Color kDanger    = Color::from_rgb(0xEF4444);
+// Exact Pixel0Music dark palette (#121212 canvas, #181818 cards, #1ED760 emerald accent)
+inline constexpr Color kBg        = Color::from_rgb(0x121212);
+inline constexpr Color kSurface   = Color::from_rgb(0x181818);
+inline constexpr Color kSurfaceHi = Color::from_rgb(0x282828);
+inline constexpr Color kBorder    = Color{255, 255, 255, 22};
+inline constexpr Color kText      = Color::from_rgb(0xFFFFFF);
+inline constexpr Color kMuted     = Color::from_rgb(0x9E9EA6);
+inline constexpr Color kAccent    = Color::from_rgb(0x1ED760);
+inline constexpr Color kSuccess   = Color::from_rgb(0x1ED760);
+inline constexpr Color kWarning   = Color::from_rgb(0xFF9F0A);
+inline constexpr Color kDanger    = Color::from_rgb(0xFF453A);
 
 inline constexpr std::array<uint32_t, 6> kAvatarColors = {
-    0x00E5FF, // Electric Cyan
-    0x6366F1, // Indigo
-    0x22C55E, // Emerald
+    0x1ED760, // Emerald (Music Signature)
+    0x0A84FF, // Blue
     0xA855F7, // Violet
-    0xF59E0B, // Amber
-    0xF43F5E  // Rose
+    0xFF9F0A, // Amber
+    0xF43F5E, // Rose
+    0x00E5FF  // Cyan
 };
 
 inline Widget FlexItem(Widget child, float flex = 1.0f) {
     return Expanded({.flex = flex, .children = {std::move(child)}});
 }
 
+// Local 1:1 brand logo rendered cleanly via Widget::image_path (zero HTTP fetch!)
 inline Widget build_logo_badge(const std::string& logo_path, float size, float radius) {
     if (!logo_path.empty()) {
-        return CachedNetworkImage({
-            .url = logo_path,
+        float inner = std::max(16.0f, size - 8.0f);
+        return Container({
             .width = size,
             .height = size,
+            .padding = EdgeInsets::all(4.0f),
             .corner_radius = radius,
-            .fallback_start = Color::from_rgb(0x000000),
-            .fallback_end = Color::from_rgb(0x000000),
-            .fallback_icon = Icons.wifi
+            .border_width = 0.7f,
+            .color = Color::from_rgb(0x000000),
+            .border_color = Color{255, 255, 255, 34},
+            .children = {
+                Center(Widget{
+                    .kind = WidgetKind::Container,
+                    .width = inner,
+                    .height = inner,
+                    .corner_radius = std::max(4.0f, radius - 4.0f),
+                    .background_color = Color::from_rgb(0x000000),
+                    .image_path = logo_path
+                })
+            }
         });
     }
     return Container({.width = size, .height = size, .corner_radius = radius, .color = kSurfaceHi});
 }
 
-inline Widget build_avatar(uint32_t accent_rgb, float size = 56.0f) {
+inline Widget build_avatar(uint32_t accent_rgb, float size = 54.0f) {
     Color c = Color::from_rgb(accent_rgb);
     return Container({
         .width = size,
         .height = size,
         .corner_radius = size * 0.5f,
         .border_width = 2.0f,
-        .color = c.with_alpha(36),
+        .color = c.with_alpha(32),
         .border_color = c.with_alpha(190),
         .children = {
-            Center(Icon(Icons.user, {.size = size * 0.48f, .color = c}))
+            Center(Icon(Icons.user, {.size = size * 0.46f, .color = c}))
         }
     });
 }
@@ -69,8 +83,8 @@ inline Widget build_pill(const std::string& label, Color color) {
         .padding = EdgeInsets::symmetric(10.0f, 5.0f),
         .corner_radius = 999.0f,
         .border_width = 1.0f,
-        .color = color.with_alpha(28),
-        .border_color = color.with_alpha(95),
+        .color = color.with_alpha(26),
+        .border_color = color.with_alpha(90),
         .children = {
             Text(label, {.font_size = 11.5f, .weight = FontWeight::Bold, .color = color})
         }

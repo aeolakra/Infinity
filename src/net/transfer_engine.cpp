@@ -222,12 +222,21 @@ void TransferEngine::handle_offer_connection(UniqueSocket sock, const Frame& fir
         ctx->offer.files.push_back(std::move(item));
     }
 
-    // Group mode auto-accepts files from verified room members when in active transfer mode!
+    // Auto-accept if: (a) Group Transfer Mode is active, OR (b) sender UUID is marked "Always Allow" in Devices!
     bool auto_accept = false;
+    bool trusted_auto = false;
     {
         std::lock_guard<std::mutex> lk(mu_);
         if (ctx->offer.is_group_transfer && group_.active && group_.in_transfer_mode) {
             auto_accept = true;
+        }
+        if (cbs_.on_peer_seen) {
+            auto fn = cbs_.on_peer_seen;
+            fn(ctx->offer.sender);
+        }
+        if (!auto_accept && cbs_.is_peer_trusted && cbs_.is_peer_trusted(ctx->offer.sender.id)) {
+            auto_accept = true;
+            trusted_auto = true;
         }
     }
 
@@ -300,7 +309,11 @@ void TransferEngine::handle_offer_connection(UniqueSocket sock, const Frame& fir
     acc.fields["max_streams"] = std::to_string(max_streams);
     if (!send_frame(sock.get(), acc)) return;
 
-    if (cbs_copy.on_enter_transfer_screen) cbs_copy.on_enter_transfer_screen();
+    if (!trusted_auto && cbs_copy.on_enter_transfer_screen) {
+        cbs_copy.on_enter_transfer_screen();
+    } else if (trusted_auto && cbs_copy.on_toast) {
+        cbs_copy.on_toast("Auto-receiving from " + ctx->offer.sender.name + "...");
+    }
     notify_ui();
 
     // Monitor control socket for CANCEL or SESSION_DONE
