@@ -1,6 +1,8 @@
 #include "screens/receive_screen.hpp"
 #include "screens/ui_theme.hpp"
 
+#include <thread>
+
 namespace infinity {
 
 using namespace pixelzero;
@@ -63,9 +65,9 @@ Widget build_receive_screen(InfinityStore& store) {
                                             .cross_axis = CrossAxisAlignment::Center,
                                             .children = {
                                                 Text(addr_str, {
-                                                    .font_size = 13.0f,
+                                                    .font_size = 14.5f,
                                                     .weight = FontWeight::Medium,
-                                                    .color = Color::from_rgb(0xC8C8D2)
+                                                    .color = Color::from_rgb(0xD5D5DE)
                                                 }),
                                                 icon(Icons.copy, 13.5f, kMuted)
                                             }
@@ -105,14 +107,22 @@ Widget build_receive_screen(InfinityStore& store) {
         }
     }));
 
-    // Clean Save Destination card with human-friendly folder name
+    // Clean Save Destination card: tap to pick a new save folder on any platform
     std::string friendly_dir = friendly_folder_name(store.save_dir());
     content.push_back(GestureDetector(
-        GestureCallbacks{.on_tap = [&store]() {
-            (void)native::FileSystem::reveal_in_explorer(store.save_dir());
+        GestureCallbacks{.on_tap = [&store, accent]() {
+            std::thread([&store, accent]() {
+                auto res = native::FilePicker::pick_directory();
+                if (res.has_value() && !res->empty()) {
+                    store.set_save_dir(*res);
+                    showToast("Save folder updated", Icons.folder, accent);
+                } else if (!res.has_value() && res.error().domain != ErrorDomain::Cancelled) {
+                    showToast("Folder picker not available", Icons.info, kMuted);
+                }
+            }).detach();
         }},
         Container({
-            .padding = EdgeInsets::all(16.0f),
+            .padding = EdgeInsets::all(18.0f),
             .corner_radius = 18.0f,
             .border_width = 1.0f,
             .color = kSurface,
@@ -123,24 +133,25 @@ Widget build_receive_screen(InfinityStore& store) {
                     .cross_axis = CrossAxisAlignment::Center,
                     .children = {
                         Container({
-                            .width = 42.0f,
-                            .height = 42.0f,
+                            .width = 44.0f,
+                            .height = 44.0f,
                             .corner_radius = 12.0f,
                             .color = accent.with_alpha(24),
-                            .children = { Center(icon(Icons.folder, 20.0f, accent)) }
+                            .children = { Center(icon(Icons.folder, 21.0f, accent)) }
                         }),
                         FlexItem(Column({
-                            .gap = 2.0f,
+                            .gap = 3.0f,
                             .cross_axis = CrossAxisAlignment::Start,
                             .children = {
-                                Text("Save Location", {.font_size = 12.0f, .color = kMuted}),
+                                Text("Save Location", {.font_size = 13.5f, .color = kMuted}),
                                 Text(friendly_dir, {
-                                    .font_size = 15.0f,
+                                    .font_size = 16.5f,
                                     .weight = FontWeight::SemiBold,
                                     .color = kText
                                 })
                             }
                         })),
+                        Text("Change", {.font_size = 13.5f, .weight = FontWeight::SemiBold, .color = accent}),
                         icon(Icons.chevron_right, 18.0f, kMuted)
                     }
                 })

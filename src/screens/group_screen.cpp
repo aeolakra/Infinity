@@ -180,9 +180,9 @@ Widget build_group_screen(InfinityStore& store) {
                     .gap = 12.0f,
                     .cross_axis = CrossAxisAlignment::Stretch,
                     .children = {
-                        Text("Create a Group", {.font_size = 16.0f, .weight = FontWeight::Bold, .color = kText}),
+                        Text("Create a Group", {.font_size = 17.5f, .weight = FontWeight::Bold, .color = kText}),
                         Text("Start a shared room so nearby devices can request to join and send files to everyone at once.",
-                             {.font_size = 13.0f, .color = kMuted}),
+                             {.font_size = 14.5f, .color = kMuted}),
                         Row({
                             .gap = 10.0f,
                             .cross_axis = CrossAxisAlignment::Center,
@@ -214,7 +214,7 @@ Widget build_group_screen(InfinityStore& store) {
             }
         }));
 
-        body.push_back(Text("Nearby Groups", {.font_size = 13.5f, .weight = FontWeight::SemiBold, .color = kMuted}));
+        body.push_back(Text("Nearby Groups", {.font_size = 15.0f, .weight = FontWeight::SemiBold, .color = kMuted}));
         if (groups.empty()) {
             // Light floating empty state on dark canvas (no heavy card border)
             body.push_back(Padding({
@@ -231,8 +231,8 @@ Widget build_group_screen(InfinityStore& store) {
                                 .color = accent.with_alpha(18),
                                 .children = { Center(icon(Icons.users, 26.0f, kMuted)) }
                             }),
-                            Text("No active groups discovered yet", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
-                            Text("Create one above or wait for a nearby host.", {.font_size = 13.0f, .color = kMuted})
+                            Text("No active groups discovered yet", {.font_size = 16.5f, .weight = FontWeight::Bold, .color = kText}),
+                            Text("Create one above or wait for a nearby host.", {.font_size = 14.5f, .color = kMuted})
                         }
                     })
                 }

@@ -48,7 +48,7 @@ Widget build_send_screen(InfinityStore& store) {
                         .cross_axis = CrossAxisAlignment::Center,
                         .children = {
                             icon(Icons.refresh_cw, 15.0f, on_acc),
-                            Text("Scan", {.font_size = 13.0f, .weight = FontWeight::Bold, .color = on_acc})
+                            Text("Scan", {.font_size = 14.5f, .weight = FontWeight::Bold, .color = on_acc})
                         }
                     })
                 }
@@ -68,7 +68,7 @@ Widget build_send_screen(InfinityStore& store) {
                 .gap = 8.0f,
                 .cross_axis = CrossAxisAlignment::Stretch,
                 .children = {
-                    Text("Direct IP Connect", {.font_size = 13.0f, .weight = FontWeight::SemiBold, .color = kMuted}),
+                    Text("Direct IP Connect", {.font_size = 14.5f, .weight = FontWeight::SemiBold, .color = kMuted}),
                     Row({
                         .gap = 10.0f,
                         .cross_axis = CrossAxisAlignment::Center,
@@ -131,12 +131,12 @@ Widget build_send_screen(InfinityStore& store) {
                             .children = {
                                 build_radar_hero(icon(Icons.wifi, 32.0f, accent), accent, true, 156.0f),
                                 Text("Looking for nearby devices...", {
-                                    .font_size = 16.5f,
+                                    .font_size = 18.0f,
                                     .weight = FontWeight::Bold,
                                     .color = kText
                                 }),
                                 Text("Open Infinity on another device on the same Wi-Fi network.", {
-                                    .font_size = 13.0f,
+                                    .font_size = 14.5f,
                                     .color = kMuted
                                 })
                             }
@@ -170,9 +170,9 @@ Widget build_send_screen(InfinityStore& store) {
                                 .gap = 3.0f,
                                 .cross_axis = CrossAxisAlignment::Start,
                                 .children = {
-                                    Text(peer.name, {.font_size = 16.0f, .weight = FontWeight::Bold, .color = kText}),
+                                    Text(peer.name, {.font_size = 17.0f, .weight = FontWeight::Bold, .color = kText}),
                                     Text(peer.os + "  |  " + peer.host + " : " + std::to_string(peer.port),
-                                         {.font_size = 12.5f, .color = kMuted})
+                                         {.font_size = 14.0f, .color = kMuted})
                                 }
                             })),
                             Container({

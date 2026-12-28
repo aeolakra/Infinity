@@ -57,9 +57,9 @@ Widget build_history_screen(InfinityStore& store) {
                                     .border_color = accent.with_alpha(44),
                                     .children = { Center(icon(Icons.clock, 28.0f, accent)) }
                                 }),
-                                Text("No transfers yet", {.font_size = 17.0f, .weight = FontWeight::Bold, .color = kText}),
+                                Text("No transfers yet", {.font_size = 18.5f, .weight = FontWeight::Bold, .color = kText}),
                                 Text("Completed, declined, and cancelled transfers will appear here.",
-                                     {.font_size = 13.5f, .color = kMuted})
+                                     {.font_size = 14.5f, .color = kMuted})
                             }
                         })))
                     }
@@ -141,7 +141,7 @@ Widget build_history_screen(InfinityStore& store) {
             .cross_axis = CrossAxisAlignment::Start,
             .children = {
                 Text(e.filename, {
-                    .font_size = 14.0f,
+                    .font_size = 15.5f,
                     .weight = FontWeight::SemiBold,
                     .color = kText,
                     .overflow = TextOverflow::Ellipsis,
@@ -149,7 +149,7 @@ Widget build_history_screen(InfinityStore& store) {
                 }),
                 Text(e.direction + "  |  " + e.peer_name + "  |  " +
                          net::format_bytes(e.size_bytes) + "  |  " + e.timestamp,
-                     {.font_size = 12.0f, .color = kMuted, .overflow = TextOverflow::Ellipsis, .max_lines = 1})
+                     {.font_size = 13.5f, .color = kMuted, .overflow = TextOverflow::Ellipsis, .max_lines = 1})
             }
         })));
         if (is_done && !spath.empty()) {

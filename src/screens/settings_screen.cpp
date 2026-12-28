@@ -103,7 +103,7 @@ Widget build_settings_screen(InfinityStore& store) {
                                 .gap = 16.0f,
                                 .cross_axis = CrossAxisAlignment::Center,
                                 .children = {
-                                    Text("Discoverable Profile", {.font_size = 16.0f, .weight = FontWeight::Bold, .color = kText}),
+                                    Text("Discoverable Profile", {.font_size = 17.5f, .weight = FontWeight::Bold, .color = kText}),
                                     build_avatar(g_settings_color, 76.0f),
                                     Row({
                                         .gap = 10.0f,
@@ -115,7 +115,7 @@ Widget build_settings_screen(InfinityStore& store) {
                                         .gap = 8.0f,
                                         .cross_axis = CrossAxisAlignment::Stretch,
                                         .children = {
-                                            Text("Discoverable Name", {.font_size = 13.0f, .weight = FontWeight::SemiBold, .color = kMuted}),
+                                            Text("Discoverable Name", {.font_size = 14.0f, .weight = FontWeight::SemiBold, .color = kMuted}),
                                             TextField({
                                                 .key = "settings_name_input",
                                                 .text = g_settings_name,
@@ -152,14 +152,14 @@ Widget build_settings_screen(InfinityStore& store) {
                                 .gap = 10.0f,
                                 .cross_axis = CrossAxisAlignment::Stretch,
                                 .children = {
-                                    Text("Default Save Location", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
+                                    Text("Default Save Location", {.font_size = 17.0f, .weight = FontWeight::Bold, .color = kText}),
                                     Column({
-                                        .gap = 2.0f,
+                                        .gap = 3.0f,
                                         .cross_axis = CrossAxisAlignment::Start,
                                         .children = {
-                                            Text(friendly_dir, {.font_size = 16.0f, .weight = FontWeight::SemiBold, .color = accent}),
+                                            Text(friendly_dir, {.font_size = 17.5f, .weight = FontWeight::SemiBold, .color = accent}),
                                             Text(store.save_dir(), {
-                                                .font_size = 11.5f,
+                                                .font_size = 13.0f,
                                                 .color = kMuted,
                                                 .overflow = TextOverflow::Ellipsis,
                                                 .max_lines = 1
@@ -167,7 +167,7 @@ Widget build_settings_screen(InfinityStore& store) {
                                         }
                                     }),
                                     Text("Files write safely and appear in this folder once complete.",
-                                         {.font_size = 12.0f, .color = kMuted}),
+                                         {.font_size = 13.5f, .color = kMuted}),
                                     Row({
                                         .gap = 10.0f,
                                         .children = {
@@ -218,9 +218,9 @@ Widget build_settings_screen(InfinityStore& store) {
                                 .gap = 10.0f,
                                 .cross_axis = CrossAxisAlignment::Stretch,
                                 .children = {
-                                    Text("Parallel Transfer Streams", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
+                                    Text("Parallel Transfer Streams", {.font_size = 17.0f, .weight = FontWeight::Bold, .color = kText}),
                                     Text("Send multiple files simultaneously for faster local network speeds.",
-                                         {.font_size = 12.5f, .color = kMuted}),
+                                         {.font_size = 14.0f, .color = kMuted}),
                                     Row({
                                         .gap = 8.0f,
                                         .children = std::move(stream_pills)

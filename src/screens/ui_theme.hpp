@@ -156,7 +156,7 @@ inline Widget build_status_pill(const std::string& label, Color color, bool show
             .color = color
         }));
     }
-    kids.push_back(Text(label, {.font_size = 12.0f, .weight = FontWeight::SemiBold, .color = color}));
+    kids.push_back(Text(label, {.font_size = 13.0f, .weight = FontWeight::SemiBold, .color = color}));
     return Container({
         .padding = EdgeInsets::symmetric(12.0f, 6.0f),
         .corner_radius = 999.0f,
@@ -184,8 +184,8 @@ inline Widget build_page_header(const std::string& title, const std::string& sub
         .gap = 3.0f,
         .cross_axis = CrossAxisAlignment::Start,
         .children = {
-            Text(title, {.font_size = 26.0f, .weight = FontWeight::Bold, .color = kText}),
-            Text(subtitle, {.font_size = 13.5f, .color = kMuted})
+            Text(title, {.font_size = 28.0f, .weight = FontWeight::Bold, .color = kText}),
+            Text(subtitle, {.font_size = 15.0f, .color = kMuted})
         }
     })));
     if (trailing.has_value()) {

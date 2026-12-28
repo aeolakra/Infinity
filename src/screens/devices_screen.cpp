@@ -44,11 +44,11 @@ Widget build_devices_screen(InfinityStore& store) {
                         .gap = 2.0f,
                         .cross_axis = CrossAxisAlignment::Start,
                         .children = {
-                            Text("Device UUID", {.font_size = 12.0f, .weight = FontWeight::SemiBold, .color = kMuted}),
+                            Text("Device UUID", {.font_size = 13.5f, .weight = FontWeight::SemiBold, .color = kMuted}),
                             Text(my_uuid, {
-                                .font_size = 12.5f,
+                                .font_size = 14.0f,
                                 .weight = FontWeight::Medium,
-                                .color = Color::from_rgb(0xD1D1DC),
+                                .color = Color::from_rgb(0xD8D8E2),
                                 .overflow = TextOverflow::Ellipsis,
                                 .max_lines = 1
                             })
@@ -108,9 +108,9 @@ Widget build_devices_screen(InfinityStore& store) {
                                     .color = accent.with_alpha(18),
                                     .children = { Center(icon(Icons.shield, 26.0f, kMuted)) }
                                 }),
-                                Text("No devices paired yet", {.font_size = 16.0f, .weight = FontWeight::Bold, .color = kText}),
+                                Text("No devices paired yet", {.font_size = 17.5f, .weight = FontWeight::Bold, .color = kText}),
                                 Text("Devices that connect or share with you will appear here.",
-                                     {.font_size = 13.0f, .color = kMuted})
+                                     {.font_size = 14.5f, .color = kMuted})
                             }
                         })))
                     }

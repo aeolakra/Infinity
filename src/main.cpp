@@ -48,7 +48,7 @@ Widget build_nav_item(IconData ic, const std::string& label, bool active,
                     .children = {
                         std::move(icon_holder),
                         Text(label, {
-                            .font_size = 11.0f,
+                            .font_size = 12.0f,
                             .weight = active ? FontWeight::Bold : FontWeight::Medium,
                             .color = active ? kText : kMuted
                         })
