@@ -158,6 +158,8 @@ Widget build_main_shell(InfinityStore& store) {
             }
         }));
     } else {
+        const auto ins = PlatformInsets::get();
+        const float nav_bottom_pad = (ins.keyboard_height > 1.0f) ? 6.0f : std::max(10.0f, ins.bottom);
         shell = SafeArea(Column({
             .cross_axis = CrossAxisAlignment::Stretch,
             .children = {
@@ -167,7 +169,7 @@ Widget build_main_shell(InfinityStore& store) {
                     .children = { std::move(active_page) }
                 })),
                 Container({
-                    .padding = EdgeInsets{.left = 6.0f, .top = 6.0f, .right = 6.0f, .bottom = 10.0f},
+                    .padding = EdgeInsets{.left = 6.0f, .top = 6.0f, .right = 6.0f, .bottom = nav_bottom_pad},
                     .border_width = 1.0f,
                     .color = Color::from_rgb(0x0E0E12),
                     .border_color = kBorder,
@@ -179,7 +181,7 @@ Widget build_main_shell(InfinityStore& store) {
                     }
                 })
             }
-        }));
+        }), /*top=*/true, /*bottom=*/false);
     }
 
     if (store.has_pending_offer()) {
