@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.pixelzero.infinity"
     android:versionCode="1"
-    android:versionName="0.1.0">
+    android:versionName="alpha-v1.0.0">
 
     <!-- LAN Discovery (mDNS / Multicast) & Direct TCP File Transfer -->
     <uses-permission android:name="android.permission.INTERNET" />

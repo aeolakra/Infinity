@@ -1,7 +1,7 @@
 [app]
 name = "Infinity"
 package_id = "com.pixelzero.infinity"
-version = "0.1.0"
+version = "alpha-v1.0.0"
 build = 1
 description = "Cross-platform LAN & Group file sharing powered by Pixel0"
 
