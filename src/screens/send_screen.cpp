@@ -21,30 +21,30 @@ void pick_and_send_to_peer(InfinityStore& store, const net::PeerInfo& peer) {
 
 Widget build_send_screen(InfinityStore& store) {
     auto peers = store.engine().discovered_peers();
+    Color accent = accent_of(store.avatar_color());
+    Color on_acc = on_accent_of(store.avatar_color());
 
     std::vector<Widget> items;
     items.push_back(build_page_header(
         "Send",
         "Tap any nearby receiver to pick files and send immediately",
         GestureDetector(
-            GestureCallbacks{.on_tap = [&store]() {
+            GestureCallbacks{.on_tap = [&store, accent]() {
                 store.engine().stop_discovery();
                 store.engine().start_discovery();
-                showToast("Scanning LAN for receivers...", Icons.refresh_cw, kAccent);
+                showToast("Scanning LAN for receivers...", Icons.refresh_cw, accent);
             }},
             Container({
-                .padding = EdgeInsets::symmetric(12.0f, 8.0f),
-                .corner_radius = 12.0f,
-                .border_width = 1.0f,
-                .color = kSurface,
-                .border_color = kBorder,
+                .padding = EdgeInsets::symmetric(16.0f, 9.0f),
+                .corner_radius = 999.0f,
+                .color = accent,
                 .children = {
                     Row({
                         .gap = 6.0f,
                         .cross_axis = CrossAxisAlignment::Center,
                         .children = {
-                            Icon(Icons.refresh_cw, {.size = 15.0f, .color = kAccent}),
-                            Text("Scan", {.font_size = 12.5f, .weight = FontWeight::SemiBold, .color = kText})
+                            Icon(Icons.refresh_cw, {.size = 15.0f, .color = on_acc}),
+                            Text("Scan", {.font_size = 13.0f, .weight = FontWeight::Bold, .color = on_acc})
                         }
                     })
                 }
@@ -106,16 +106,16 @@ Widget build_send_screen(InfinityStore& store) {
                                     }
                                 })),
                                 Container({
-                                    .padding = EdgeInsets::symmetric(12.0f, 8.0f),
-                                    .corner_radius = 12.0f,
-                                    .color = kAccent.with_alpha(28),
+                                    .padding = EdgeInsets::symmetric(14.0f, 8.0f),
+                                    .corner_radius = 999.0f,
+                                    .color = accent.with_alpha(28),
                                     .children = {
                                         Row({
                                             .gap = 6.0f,
                                             .cross_axis = CrossAxisAlignment::Center,
                                             .children = {
-                                                Icon(Icons.send, {.size = 14.0f, .color = kAccent}),
-                                                Text("Send", {.font_size = 12.5f, .weight = FontWeight::Bold, .color = kAccent})
+                                                Icon(Icons.send, {.size = 14.0f, .color = accent}),
+                                                Text("Send", {.font_size = 12.5f, .weight = FontWeight::Bold, .color = accent})
                                             }
                                         })
                                     }
@@ -128,7 +128,7 @@ Widget build_send_screen(InfinityStore& store) {
         }
     }
 
-    // Direct IP Quick-Connect Card
+    // Direct IP Quick-Connect Card (fully rounded Pick Files pill)
     items.push_back(Container({
         .padding = EdgeInsets::all(18.0f),
         .corner_radius = 18.0f,
@@ -140,9 +140,9 @@ Widget build_send_screen(InfinityStore& store) {
                 .gap = 10.0f,
                 .cross_axis = CrossAxisAlignment::Stretch,
                 .children = {
-                    Text("Direct IP Connect", {.font_size = 14.5f, .weight = FontWeight::Bold, .color = kText}),
+                    Text("Direct IP Connect", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
                     Text("Enter a receiver's LAN IP (default port 53317) if multicast discovery is restricted.",
-                         {.font_size = 12.0f, .color = kMuted}),
+                         {.font_size = 12.5f, .color = kMuted}),
                     Row({
                         .gap = 10.0f,
                         .cross_axis = CrossAxisAlignment::Center,
@@ -156,11 +156,11 @@ Widget build_send_screen(InfinityStore& store) {
                             })),
                             Button({
                                 .label = "Pick Files",
-                                .width = 112.0f,
-                                .height = 44.0f,
-                                .corner_radius = 12.0f,
-                                .color = kAccent,
-                                .text_color = kBg,
+                                .width = 116.0f,
+                                .height = 46.0f,
+                                .corner_radius = 23.0f,
+                                .color = accent,
+                                .text_color = on_acc,
                                 .on_tap = [&store]() {
                                     if (store.manual_ip_draft.empty()) {
                                         showToast("Enter a target IP address", Icons.alert_triangle, kWarning);

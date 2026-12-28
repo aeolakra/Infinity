@@ -80,6 +80,12 @@ InfinityStore::InfinityStore() {
                 pending_offer_ = offer;
                 has_offer_ = true;
             }
+            // Also post a native OS notification in case the app is backgrounded/minimized
+            (void)pixelzero::native::Notifications::show({
+                .id = "infinity_offer_" + offer.offer_id,
+                .title = "Incoming Transfer from " + offer.sender.name,
+                .body = std::to_string(offer.files.size()) + " file(s) (" + net::format_bytes(offer.total_bytes) + ")"
+            });
             notify_listeners();
             pixelzero::Navigator::request_rebuild();
         },

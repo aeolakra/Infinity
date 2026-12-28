@@ -9,13 +9,15 @@ using namespace infinity::ui;
 Widget build_group_screen(InfinityStore& store) {
     auto groups = store.engine().discovered_groups();
     auto grp = store.engine().group_snapshot();
+    Color accent = accent_of(store.avatar_color());
+    Color on_acc = on_accent_of(store.avatar_color());
 
     std::vector<Widget> body;
     body.push_back(build_page_header(
         "Group Sharing",
         "Create a room or join a nearby group to broadcast files to everyone at once",
         grp.active ? std::optional<Widget>(build_pill(grp.in_transfer_mode ? "ACTIVE" : "LOBBY",
-                                                      grp.in_transfer_mode ? kSuccess : kWarning))
+                                                      grp.in_transfer_mode ? accent : kWarning))
                    : std::nullopt
     ));
 
@@ -48,7 +50,7 @@ Widget build_group_screen(InfinityStore& store) {
                                 .cross_axis = CrossAxisAlignment::Start,
                                 .children = {
                                     Text(m.name, {.font_size = 14.0f, .weight = FontWeight::SemiBold, .color = kText}),
-                                    Text(m.os + "  |  " + m.host, {.font_size = 11.5f, .color = kMuted})
+                                    Text(m.os + "  |  " + m.host, {.font_size = 12.0f, .color = kMuted})
                                 }
                             }))
                         }
@@ -87,8 +89,8 @@ Widget build_group_screen(InfinityStore& store) {
                                     .width = 74.0f,
                                     .height = 34.0f,
                                     .corner_radius = 17.0f,
-                                    .color = kDanger.with_alpha(38),
-                                    .text_color = kDanger,
+                                    .color = Color::from_rgb(0x2C2C2E),
+                                    .text_color = kText,
                                     .on_tap = [&store, rid]() { store.engine().respond_to_join_request(rid, false); }
                                 }),
                                 Button({
@@ -96,8 +98,8 @@ Widget build_group_screen(InfinityStore& store) {
                                     .width = 74.0f,
                                     .height = 34.0f,
                                     .corner_radius = 17.0f,
-                                    .color = kSuccess,
-                                    .text_color = kBg,
+                                    .color = accent,
+                                    .text_color = on_acc,
                                     .on_tap = [&store, rid]() { store.engine().respond_to_join_request(rid, true); }
                                 })
                             }
@@ -112,8 +114,8 @@ Widget build_group_screen(InfinityStore& store) {
                 .label = "Start Group Transfer Mode",
                 .height = 48.0f,
                 .corner_radius = 24.0f,
-                .color = kAccent,
-                .text_color = kBg,
+                .color = accent,
+                .text_color = on_acc,
                 .on_tap = [&store]() { store.engine().start_group_transfer_mode(); }
             }));
         } else if (grp.in_transfer_mode) {
@@ -121,8 +123,8 @@ Widget build_group_screen(InfinityStore& store) {
                 .label = "Pick & Send Files to All Members",
                 .height = 48.0f,
                 .corner_radius = 24.0f,
-                .color = kSuccess,
-                .text_color = kBg,
+                .color = accent,
+                .text_color = on_acc,
                 .on_tap = [&store]() {
                     auto res = native::FilePicker::pick_files({}, true);
                     if (res.has_value() && !res->empty()) {
@@ -146,7 +148,7 @@ Widget build_group_screen(InfinityStore& store) {
             .corner_radius = 20.0f,
             .border_width = 1.0f,
             .color = kSurface,
-            .border_color = kAccent.with_alpha(95),
+            .border_color = accent.with_alpha(95),
             .children = {
                 Column({
                     .gap = 12.0f,
@@ -186,11 +188,11 @@ Widget build_group_screen(InfinityStore& store) {
                                     .width = 96.0f,
                                     .height = 46.0f,
                                     .corner_radius = 23.0f,
-                                    .color = kAccent,
-                                    .text_color = kBg,
-                                    .on_tap = [&store]() {
+                                    .color = accent,
+                                    .text_color = on_acc,
+                                    .on_tap = [&store, accent]() {
                                         if (store.engine().create_group(store.group_name_draft)) {
-                                            showToast("Group lobby created", Icons.users, kSuccess);
+                                            showToast("Group lobby created", Icons.users, accent);
                                         }
                                     }
                                 })
@@ -215,7 +217,7 @@ Widget build_group_screen(InfinityStore& store) {
                         .cross_axis = CrossAxisAlignment::Center,
                         .children = {
                             Icon(Icons.users, {.size = 32.0f, .color = kMuted}),
-                            Text("No active groups discovered yet", {.font_size = 14.0f, .weight = FontWeight::SemiBold, .color = kText}),
+                            Text("No active groups discovered yet", {.font_size = 14.5f, .weight = FontWeight::SemiBold, .color = kText}),
                             Text("Create one above or wait for a host on the same Wi-Fi network.", {.font_size = 12.5f, .color = kMuted})
                         }
                     })
@@ -249,10 +251,10 @@ Widget build_group_screen(InfinityStore& store) {
                                     .width = 76.0f,
                                     .height = 38.0f,
                                     .corner_radius = 19.0f,
-                                    .color = kAccent,
-                                    .text_color = kBg,
-                                    .on_tap = [&store, g]() {
-                                        showToast("Sent join request to " + g.room_name, Icons.users, kAccent);
+                                    .color = accent,
+                                    .text_color = on_acc,
+                                    .on_tap = [&store, g, accent]() {
+                                        showToast("Sent join request to " + g.room_name, Icons.users, accent);
                                         store.engine().join_group(g);
                                     }
                                 })

@@ -9,6 +9,7 @@ using namespace infinity::ui;
 Widget build_devices_screen(InfinityStore& store) {
     auto devices = store.known_devices();
     std::string my_uuid = store.device_uuid();
+    Color accent = accent_of(store.avatar_color());
 
     std::vector<Widget> body;
     body.push_back(build_page_header(
@@ -16,7 +17,6 @@ Widget build_devices_screen(InfinityStore& store) {
         "Manage trusted devices by UUID for automatic background transfers"
     ));
 
-    // Local Device Secure UUID Card
     body.push_back(Container({
         .padding = EdgeInsets::all(18.0f),
         .corner_radius = 18.0f,
@@ -32,8 +32,8 @@ Widget build_devices_screen(InfinityStore& store) {
                         .width = 42.0f,
                         .height = 42.0f,
                         .corner_radius = 12.0f,
-                        .color = kAccent.with_alpha(26),
-                        .children = { Center(Icon(Icons.shield, {.size = 20.0f, .color = kAccent})) }
+                        .color = accent.with_alpha(26),
+                        .children = { Center(Icon(Icons.shield, {.size = 20.0f, .color = accent})) }
                     }),
                     FlexItem(Column({
                         .gap = 2.0f,
@@ -50,13 +50,13 @@ Widget build_devices_screen(InfinityStore& store) {
                         }
                     })),
                     GestureDetector(
-                        GestureCallbacks{.on_tap = [my_uuid]() {
+                        GestureCallbacks{.on_tap = [my_uuid, accent]() {
                             (void)native::Clipboard::copy(my_uuid);
-                            showToast("Device UUID copied", Icons.copy, kAccent);
+                            showToast("Device UUID copied", Icons.copy, accent);
                         }},
                         Container({
-                            .padding = EdgeInsets::symmetric(10.0f, 8.0f),
-                            .corner_radius = 10.0f,
+                            .padding = EdgeInsets::all(10.0f),
+                            .corner_radius = 999.0f,
                             .color = kSurfaceHi,
                             .children = { Icon(Icons.copy, {.size = 16.0f, .color = kText}) }
                         })
@@ -100,7 +100,7 @@ Widget build_devices_screen(InfinityStore& store) {
                 .corner_radius = 16.0f,
                 .border_width = 1.0f,
                 .color = kSurface,
-                .border_color = allowed ? kAccent.with_alpha(95) : kBorder,
+                .border_color = allowed ? accent.with_alpha(95) : kBorder,
                 .children = {
                     Row({
                         .gap = 12.0f,
@@ -115,17 +115,17 @@ Widget build_devices_screen(InfinityStore& store) {
                                     Text(d.os + "  |  " + d.last_ip + "  |  ID " + short_id,
                                          {.font_size = 11.5f, .color = kMuted, .overflow = TextOverflow::Ellipsis, .max_lines = 1}),
                                     Text(allowed ? "Always Allow (Auto-Accept enabled)" : "Ask before receiving",
-                                         {.font_size = 11.5f, .weight = FontWeight::SemiBold, .color = allowed ? kAccent : kMuted})
+                                         {.font_size = 11.5f, .weight = FontWeight::SemiBold, .color = allowed ? accent : kMuted})
                                 }
                             })),
                             Switch({
                                 .key = "trust_" + uid,
                                 .value = allowed,
-                                .on_tap = [&store, uid, allowed, name = d.name]() {
+                                .on_tap = [&store, uid, allowed, name = d.name, accent]() {
                                     store.set_device_always_allow(uid, !allowed);
                                     showToast(!allowed ? ("Always Allow enabled for " + name)
                                                        : ("Switched " + name + " to Ask Every Time"),
-                                              Icons.shield, !allowed ? kAccent : kMuted);
+                                              Icons.shield, !allowed ? accent : kMuted);
                                 }
                             }),
                             GestureDetector(
@@ -135,7 +135,7 @@ Widget build_devices_screen(InfinityStore& store) {
                                 }},
                                 Container({
                                     .padding = EdgeInsets::all(8.0f),
-                                    .corner_radius = 10.0f,
+                                    .corner_radius = 999.0f,
                                     .color = kSurfaceHi,
                                     .children = { Icon(Icons.trash, {.size = 15.0f, .color = kMuted}) }
                                 })

@@ -8,7 +8,7 @@ using namespace infinity::ui;
 
 namespace {
 std::string g_settings_name;
-uint32_t g_settings_color = 0x00E5FF;
+uint32_t g_settings_color = 0x1ED760;
 bool g_settings_loaded = false;
 } // namespace
 
@@ -19,6 +19,9 @@ Widget build_settings_screen(InfinityStore& store) {
         g_settings_color = store.avatar_color();
     }
 
+    Color accent = accent_of(store.avatar_color());
+    Color on_acc = on_accent_of(store.avatar_color());
+
     std::vector<Widget> swatches;
     for (uint32_t rgb : kAvatarColors) {
         bool sel = (rgb == g_settings_color);
@@ -27,16 +30,16 @@ Widget build_settings_screen(InfinityStore& store) {
             GestureCallbacks{.on_tap = [&store, rgb]() {
                 g_settings_color = rgb;
                 store.save_profile(g_settings_name.empty() ? store.user_name() : g_settings_name, rgb);
-                showToast("Avatar accent updated", Icons.palette, Color::from_rgb(rgb));
+                showToast("Accent color updated", Icons.palette, Color::from_rgb(rgb));
             }},
             Container({
-                .width = sel ? 32.0f : 26.0f,
-                .height = sel ? 32.0f : 26.0f,
-                .corner_radius = 16.0f,
+                .width = sel ? 34.0f : 28.0f,
+                .height = sel ? 34.0f : 28.0f,
+                .corner_radius = 17.0f,
                 .border_width = sel ? 2.5f : 0.0f,
                 .color = c,
                 .border_color = kText,
-                .children = sel ? std::vector<Widget>{Center(Icon(Icons.check, {.size = 14.0f, .color = kBg}))}
+                .children = sel ? std::vector<Widget>{Center(Icon(Icons.check, {.size = 15.0f, .color = on_accent_of(rgb)}))}
                                 : std::vector<Widget>{}
             })
         ));
@@ -47,21 +50,21 @@ Widget build_settings_screen(InfinityStore& store) {
     for (int n = 1; n <= 4; ++n) {
         bool active = (n == cur_streams);
         stream_pills.push_back(FlexItem(GestureDetector(
-            GestureCallbacks{.on_tap = [&store, n]() {
+            GestureCallbacks{.on_tap = [&store, n, accent]() {
                 store.set_parallel_streams(n);
-                showToast("Parallel streams set to " + std::to_string(n), Icons.sliders, kAccent);
+                showToast("Parallel streams set to " + std::to_string(n), Icons.sliders, accent);
             }},
             Container({
                 .height = 40.0f,
-                .corner_radius = 10.0f,
+                .corner_radius = 20.0f,
                 .border_width = 1.0f,
-                .color = active ? kAccent : kSurfaceHi,
-                .border_color = active ? kAccent : kBorder,
+                .color = active ? accent : kSurfaceHi,
+                .border_color = active ? accent : kBorder,
                 .children = {
                     Center(Text(std::to_string(n) + (n == 1 ? " Stream" : " Streams"), {
                         .font_size = 12.5f,
                         .weight = FontWeight::Bold,
-                        .color = active ? kBg : kText
+                        .color = active ? on_acc : kText
                     }))
                 }
             })
@@ -115,11 +118,11 @@ Widget build_settings_screen(InfinityStore& store) {
                                         .width = 240.0f,
                                         .height = 46.0f,
                                         .corner_radius = 23.0f,
-                                        .color = Color::from_rgb(g_settings_color),
-                                        .text_color = kBg,
-                                        .on_tap = [&store]() {
+                                        .color = accent,
+                                        .text_color = on_acc,
+                                        .on_tap = [&store, accent]() {
                                             store.save_profile(g_settings_name, g_settings_color);
-                                            showToast("Profile updated", Icons.check_circle, kSuccess);
+                                            showToast("Profile updated", Icons.check_circle, accent);
                                         }
                                     })
                                 }
@@ -138,7 +141,7 @@ Widget build_settings_screen(InfinityStore& store) {
                                 .cross_axis = CrossAxisAlignment::Stretch,
                                 .children = {
                                     Text("Default Save Location", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
-                                    Text(store.save_dir(), {.font_size = 13.0f, .color = kAccent}),
+                                    Text(store.save_dir(), {.font_size = 13.0f, .color = accent}),
                                     Text("Incoming files stream via temporary .infinity.part files and commit atomically to your Downloads folder (or Files app Documents on iOS).",
                                          {.font_size = 12.0f, .color = kMuted}),
                                     Row({
@@ -146,15 +149,15 @@ Widget build_settings_screen(InfinityStore& store) {
                                         .children = {
                                             FlexItem(Button({
                                                 .label = "Choose Folder",
-                                                .height = 42.0f,
-                                                .corner_radius = 21.0f,
-                                                .color = kAccent,
-                                                .text_color = kBg,
-                                                .on_tap = [&store]() {
+                                                .height = 44.0f,
+                                                .corner_radius = 22.0f,
+                                                .color = accent,
+                                                .text_color = on_acc,
+                                                .on_tap = [&store, accent]() {
                                                     auto res = native::FilePicker::pick_directory();
                                                     if (res.has_value() && !res->empty()) {
                                                         store.set_save_dir(*res);
-                                                        showToast("Save folder updated", Icons.folder, kSuccess);
+                                                        showToast("Save folder updated", Icons.folder, accent);
                                                     } else if (!res.has_value() && res.error().domain != ErrorDomain::Cancelled) {
                                                         showToast("Folder picker not available on this OS", Icons.info, kMuted);
                                                     }
@@ -162,13 +165,13 @@ Widget build_settings_screen(InfinityStore& store) {
                                             })),
                                             FlexItem(Button({
                                                 .label = "Reset to Downloads",
-                                                .height = 42.0f,
-                                                .corner_radius = 21.0f,
+                                                .height = 44.0f,
+                                                .corner_radius = 22.0f,
                                                 .color = kSurfaceHi,
                                                 .text_color = kText,
-                                                .on_tap = [&store]() {
+                                                .on_tap = [&store, accent]() {
                                                     store.set_save_dir(native::FileSystem::downloads_dir());
-                                                    showToast("Reset to Downloads folder", Icons.folder, kAccent);
+                                                    showToast("Reset to Downloads folder", Icons.folder, accent);
                                                 }
                                             }))
                                         }

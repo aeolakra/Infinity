@@ -11,13 +11,14 @@ Widget build_receive_screen(InfinityStore& store) {
     bool receiving = eng.is_receiving();
     std::string ip = eng.local_ip();
     uint16_t port = eng.listen_port();
-    Color accent = Color::from_rgb(store.avatar_color());
+    Color accent = accent_of(store.avatar_color());
+    Color on_acc = on_accent_of(store.avatar_color());
 
     std::vector<Widget> content;
     content.push_back(build_page_header(
         "Receive",
         "Make this device discoverable over Wi-Fi / LAN",
-        build_pill(receiving ? "VISIBLE" : "OFFLINE", receiving ? kSuccess : kMuted)
+        build_pill(receiving ? "VISIBLE" : "OFFLINE", receiving ? accent : kMuted)
     ));
 
     // Hero Discoverable Card
@@ -43,15 +44,15 @@ Widget build_receive_screen(InfinityStore& store) {
                                 .color = kText
                             }),
                             Text(store.device_os() + "  |  " + ip + ":" + std::to_string(port), {
-                                .font_size = 13.0f,
+                                .font_size = 13.5f,
                                 .color = kMuted
                             })
                         }
                     }),
                     Container({
                         .padding = EdgeInsets::symmetric(14.0f, 8.0f),
-                        .corner_radius = 12.0f,
-                        .color = receiving ? kSuccess.with_alpha(22) : kSurfaceHi,
+                        .corner_radius = 999.0f,
+                        .color = receiving ? accent.with_alpha(24) : kSurfaceHi,
                         .children = {
                             Row({
                                 .gap = 8.0f,
@@ -60,30 +61,30 @@ Widget build_receive_screen(InfinityStore& store) {
                                 .children = {
                                     Icon(receiving ? Icons.wifi : Icons.shield, {
                                         .size = 16.0f,
-                                        .color = receiving ? kSuccess : kMuted
+                                        .color = receiving ? accent : kMuted
                                     }),
                                     Text(receiving
                                              ? "mDNS active - ready to receive files"
                                              : "Receiving paused - tap below to go online",
-                                         {.font_size = 12.5f, .color = receiving ? kSuccess : kMuted})
+                                         {.font_size = 13.0f, .color = receiving ? accent : kMuted})
                                 }
                             })
                         }
                     }),
                     Button({
                         .label = receiving ? "Stop Receiving" : "Start Receiving",
-                        .width = 240.0f,
+                        .width = 250.0f,
                         .height = 48.0f,
                         .corner_radius = 24.0f,
                         .color = receiving ? kSurfaceHi : accent,
-                        .text_color = receiving ? kText : kBg,
-                        .on_tap = [&store, receiving]() {
+                        .text_color = receiving ? kText : on_acc,
+                        .on_tap = [&store, receiving, accent]() {
                             if (receiving) {
                                 store.engine().stop_receiving();
                                 showToast("Stopped receiving", Icons.wifi, kMuted);
                             } else {
                                 if (store.engine().start_receiving()) {
-                                    showToast("Discoverable on LAN", Icons.check_circle, kSuccess);
+                                    showToast("Discoverable on LAN", Icons.check_circle, accent);
                                 } else {
                                     showToast("Failed to start server", Icons.alert_triangle, kDanger);
                                 }
@@ -95,43 +96,49 @@ Widget build_receive_screen(InfinityStore& store) {
         }
     }));
 
-    // Save destination info
-    content.push_back(Container({
-        .padding = EdgeInsets::all(18.0f),
-        .corner_radius = 18.0f,
-        .border_width = 1.0f,
-        .color = kSurface,
-        .border_color = kBorder,
-        .children = {
-            Row({
-                .gap = 14.0f,
-                .cross_axis = CrossAxisAlignment::Center,
-                .children = {
-                    Container({
-                        .width = 42.0f,
-                        .height = 42.0f,
-                        .corner_radius = 12.0f,
-                        .color = accent.with_alpha(28),
-                        .children = { Center(Icon(Icons.folder, {.size = 20.0f, .color = accent})) }
-                    }),
-                    FlexItem(Column({
-                        .gap = 2.0f,
-                        .cross_axis = CrossAxisAlignment::Start,
-                        .children = {
-                            Text("Saving incoming files to", {.font_size = 12.0f, .color = kMuted}),
-                            Text(store.save_dir(), {
-                                .font_size = 13.5f,
-                                .weight = FontWeight::Medium,
-                                .color = kText,
-                                .overflow = TextOverflow::Ellipsis,
-                                .max_lines = 1
-                            })
-                        }
-                    }))
-                }
-            })
-        }
-    }));
+    // Save destination info (clickable to reveal folder in File Explorer!)
+    content.push_back(GestureDetector(
+        GestureCallbacks{.on_tap = [&store]() {
+            (void)native::FileSystem::reveal_in_explorer(store.save_dir());
+        }},
+        Container({
+            .padding = EdgeInsets::all(18.0f),
+            .corner_radius = 18.0f,
+            .border_width = 1.0f,
+            .color = kSurface,
+            .border_color = kBorder,
+            .children = {
+                Row({
+                    .gap = 14.0f,
+                    .cross_axis = CrossAxisAlignment::Center,
+                    .children = {
+                        Container({
+                            .width = 42.0f,
+                            .height = 42.0f,
+                            .corner_radius = 12.0f,
+                            .color = accent.with_alpha(28),
+                            .children = { Center(Icon(Icons.folder, {.size = 20.0f, .color = accent})) }
+                        }),
+                        FlexItem(Column({
+                            .gap = 2.0f,
+                            .cross_axis = CrossAxisAlignment::Start,
+                            .children = {
+                                Text("Saving incoming files to", {.font_size = 12.5f, .color = kMuted}),
+                                Text(store.save_dir(), {
+                                    .font_size = 13.5f,
+                                    .weight = FontWeight::Medium,
+                                    .color = kText,
+                                    .overflow = TextOverflow::Ellipsis,
+                                    .max_lines = 1
+                                })
+                            }
+                        })),
+                        Icon(Icons.chevron_right, {.size = 18.0f, .color = kMuted})
+                    }
+                })
+            }
+        })
+    ));
 
     // Group Sharing shortcut
     content.push_back(GestureDetector(
@@ -153,8 +160,8 @@ Widget build_receive_screen(InfinityStore& store) {
                             .width = 42.0f,
                             .height = 42.0f,
                             .corner_radius = 12.0f,
-                            .color = Color::from_rgb(0x6366F1).with_alpha(32),
-                            .children = { Center(Icon(Icons.users, {.size = 20.0f, .color = Color::from_rgb(0x818CF8)})) }
+                            .color = accent.with_alpha(28),
+                            .children = { Center(Icon(Icons.users, {.size = 20.0f, .color = accent})) }
                         }),
                         FlexItem(Column({
                             .gap = 2.0f,
@@ -184,84 +191,71 @@ Widget build_receive_screen(InfinityStore& store) {
     });
 }
 
+// Sleek iOS-style Minimal Alert Dialog for Incoming Transfer Accept / Decline
 Widget build_incoming_offer_overlay(InfinityStore& store) {
     if (!store.has_pending_offer()) return Widget{};
     auto offer = store.pending_offer();
+    Color accent = accent_of(store.avatar_color());
+    Color on_acc = on_accent_of(store.avatar_color());
     const auto mq = MediaQuery::of();
-    float modal_w = std::min(440.0f, std::max(300.0f, mq.width - 36.0f));
+    float modal_w = std::min(360.0f, std::max(290.0f, mq.width - 48.0f));
 
-    std::vector<Widget> file_rows;
-    size_t shown = std::min<size_t>(offer.files.size(), 5);
-    for (size_t i = 0; i < shown; ++i) {
-        const auto& f = offer.files[i];
-        file_rows.push_back(Row({
-            .gap = 10.0f,
-            .cross_axis = CrossAxisAlignment::Center,
-            .children = {
-                Icon(Icons.file, {.size = 16.0f, .color = kAccent}),
-                FlexItem(Text(f.name, {
-                    .font_size = 13.0f,
-                    .color = kText,
-                    .overflow = TextOverflow::Ellipsis,
-                    .max_lines = 1
-                })),
-                Text(net::format_bytes(f.size_bytes), {.font_size = 12.0f, .color = kMuted})
-            }
-        }));
-    }
-    if (offer.files.size() > shown) {
-        file_rows.push_back(Text(
-            "+ " + std::to_string(offer.files.size() - shown) + " more file(s)",
-            {.font_size = 12.0f, .color = kMuted}
-        ));
+    std::string summary = std::to_string(offer.files.size()) +
+                          (offer.files.size() == 1 ? " file" : " files") +
+                          " (" + net::format_bytes(offer.total_bytes) + ")";
+    if (!offer.files.empty()) {
+        summary += " - " + offer.files[0].name;
+        if (offer.files.size() > 1) {
+            summary += " +" + std::to_string(offer.files.size() - 1) + " more";
+        }
     }
 
     return Container({
         .key = "incoming_offer_backdrop",
-        .color = Color{0, 0, 0, 185},
+        .color = Color{0, 0, 0, 175},
         .children = {
             Center(
                 Container({
                     .width = modal_w,
-                    .padding = EdgeInsets::all(24.0f),
-                    .corner_radius = 22.0f,
+                    .padding = EdgeInsets::all(22.0f),
+                    .corner_radius = 28.0f,
                     .border_width = 1.0f,
-                    .color = kSurface,
-                    .border_color = kAccent.with_alpha(120),
+                    .color = Color::from_rgb(0x1C1C1E),
+                    .border_color = Color{255, 255, 255, 42},
                     .children = {
                         Column({
-                            .gap = 16.0f,
+                            .gap = 14.0f,
                             .cross_axis = CrossAxisAlignment::Stretch,
                             .children = {
                                 Row({
                                     .gap = 12.0f,
                                     .cross_axis = CrossAxisAlignment::Center,
                                     .children = {
-                                        build_avatar(offer.sender.avatar_color, 52.0f),
+                                        build_avatar(offer.sender.avatar_color, 44.0f),
                                         FlexItem(Column({
                                             .gap = 2.0f,
                                             .cross_axis = CrossAxisAlignment::Start,
                                             .children = {
-                                                Text("Incoming Transfer", {.font_size = 12.0f, .weight = FontWeight::Bold, .color = kAccent}),
-                                                Text(offer.sender.name, {.font_size = 18.0f, .weight = FontWeight::Bold, .color = kText}),
-                                                Text(offer.sender.os + "  |  " + std::to_string(offer.files.size()) +
-                                                         " file(s)  |  " + net::format_bytes(offer.total_bytes),
-                                                     {.font_size = 12.5f, .color = kMuted})
+                                                Text(offer.sender.name, {
+                                                    .font_size = 18.0f,
+                                                    .weight = FontWeight::Bold,
+                                                    .color = kText,
+                                                    .overflow = TextOverflow::Ellipsis,
+                                                    .max_lines = 1
+                                                }),
+                                                Text("Wants to send you files (" + offer.sender.os + ")", {
+                                                    .font_size = 12.5f,
+                                                    .color = kMuted
+                                                })
                                             }
                                         }))
                                     }
                                 }),
-                                Container({
-                                    .padding = EdgeInsets::all(12.0f),
-                                    .corner_radius = 12.0f,
-                                    .color = kSurfaceHi,
-                                    .children = {
-                                        Column({
-                                            .gap = 8.0f,
-                                            .cross_axis = CrossAxisAlignment::Stretch,
-                                            .children = std::move(file_rows)
-                                        })
-                                    }
+                                Text(summary, {
+                                    .font_size = 14.0f,
+                                    .color = Color::from_rgb(0xD1D1D6),
+                                    .overflow = TextOverflow::Ellipsis,
+                                    .max_lines = 2
                                 }),
                                 Row({
                                     .gap = 12.0f,
@@ -269,17 +263,17 @@ Widget build_incoming_offer_overlay(InfinityStore& store) {
                                         FlexItem(Button({
                                             .label = "Decline",
                                             .height = 46.0f,
-                                            .corner_radius = 12.0f,
-                                            .color = kDanger.with_alpha(38),
-                                            .text_color = kDanger,
+                                            .corner_radius = 23.0f,
+                                            .color = Color::from_rgb(0x2C2C2E),
+                                            .text_color = kText,
                                             .on_tap = [&store]() { store.decline_pending_offer(); }
                                         })),
                                         FlexItem(Button({
                                             .label = "Accept",
                                             .height = 46.0f,
-                                            .corner_radius = 12.0f,
-                                            .color = kSuccess,
-                                            .text_color = kBg,
+                                            .corner_radius = 23.0f,
+                                            .color = accent,
+                                            .text_color = on_acc,
                                             .on_tap = [&store]() { store.accept_pending_offer(); }
                                         }))
                                     }

@@ -24,13 +24,13 @@ Widget build_nav_item(IconData icon, const std::string& label, bool active,
     Widget item = GestureDetector(
         GestureCallbacks{.on_tap = std::move(on_tap)},
         Container({
-            .height = vertical_rail ? 58.0f : 52.0f,
-            .padding = EdgeInsets::symmetric(4.0f, 4.0f),
+            .height = vertical_rail ? 58.0f : 56.0f,
+            .padding = EdgeInsets::symmetric(4.0f, 6.0f),
             .corner_radius = 12.0f,
             .color = (vertical_rail && active) ? Color{255, 255, 255, 18} : Color{0, 0, 0, 0},
             .children = {
                 Center(Column({
-                    .gap = 3.0f,
+                    .gap = 4.0f,
                     .cross_axis = CrossAxisAlignment::Center,
                     .children = {
                         Icon(icon, {.size = 22.0f, .color = fg}),
@@ -102,8 +102,8 @@ Widget build_main_shell(InfinityStore& store) {
                             .height = 36.0f,
                             .corner_radius = 18.0f,
                             .border_width = 1.0f,
-                            .color = store.active_tab() == NavTab::Settings ? kAccent.with_alpha(32) : kSurface,
-                            .border_color = store.active_tab() == NavTab::Settings ? kAccent : kBorder,
+                            .color = store.active_tab() == NavTab::Settings ? accent_of(store.avatar_color()).with_alpha(32) : kSurface,
+                            .border_color = store.active_tab() == NavTab::Settings ? accent_of(store.avatar_color()) : kBorder,
                             .children = { Center(Icon(Icons.settings, {.size = 18.0f, .color = kText})) }
                         })
                     )
@@ -154,7 +154,7 @@ Widget build_main_shell(InfinityStore& store) {
                     .children = { std::move(active_page) }
                 })),
                 Container({
-                    .padding = EdgeInsets::symmetric(4.0f, 4.0f),
+                    .padding = EdgeInsets{.left = 6.0f, .top = 6.0f, .right = 6.0f, .bottom = 10.0f},
                     .border_width = 1.0f,
                     .color = Color::from_rgb(0x0D0D0D),
                     .border_color = kBorder,
