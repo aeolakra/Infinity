@@ -100,7 +100,7 @@ fi
   "${OBJS[@]}" \
   $GLFW_LINK \
   -framework Cocoa -framework Metal -framework QuartzCore \
-  -framework IOKit -framework CoreVideo -framework ImageIO -framework AVFoundation \
+  -framework IOKit -framework CoreVideo -framework ImageIO -framework AVFoundation -framework CoreMedia \
   -o "$APP/Contents/MacOS/Infinity"
 
 # Generate AppIcon.icns from logo.png
