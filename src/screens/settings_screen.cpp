@@ -237,7 +237,60 @@ Widget build_settings_screen(InfinityStore& store) {
                                 }
                             })
                         }
-                    })
+                    }),
+                    [&]() -> Widget {
+                        if (!is_desktop_platform(compile_time_platform())) return SizedBox({.height = 0.0f});
+                        const bool tray_on = store.minimize_to_tray_on_close();
+                        const bool is_mac = (compile_time_platform() == TargetPlatform::MacOS);
+                        return Container({
+                            .padding = EdgeInsets::all(20.0f),
+                            .corner_radius = 18.0f,
+                            .border_width = 1.0f,
+                            .color = kSurface,
+                            .border_color = kBorder,
+                            .children = {
+                                Row({
+                                    .gap = 14.0f,
+                                    .cross_axis = CrossAxisAlignment::Center,
+                                    .children = {
+                                        FlexItem(Column({
+                                            .gap = 4.0f,
+                                            .cross_axis = CrossAxisAlignment::Stretch,
+                                            .children = {
+                                                Text(is_mac ? "Minimize to Menu Bar on Close" : "Minimize to System Tray on Close",
+                                                     {.font_size = 16.5f, .weight = FontWeight::Bold, .color = kText}),
+                                                Text(is_mac
+                                                         ? "Keep Infinity running in the top menu bar when closing the window."
+                                                         : "Keep Infinity running in the system tray when closing the window.",
+                                                     {.font_size = 13.5f, .color = kMuted})
+                                            }
+                                        })),
+                                        GestureDetector(
+                                            GestureCallbacks{.on_tap = [&store, tray_on, accent]() {
+                                                store.set_minimize_to_tray_on_close(!tray_on);
+                                                showToast(!tray_on ? "Minimize to tray enabled" : "Closing window will quit app",
+                                                          Icons.check_circle, accent);
+                                            }},
+                                            Container({
+                                                .padding = EdgeInsets::symmetric(16.0f, 9.0f),
+                                                .corner_radius = 999.0f,
+                                                .border_width = 1.0f,
+                                                .color = tray_on ? accent : kSurfaceHi,
+                                                .border_color = tray_on ? accent : kBorder,
+                                                .children = {
+                                                    Text(tray_on ? "On" : "Off", {
+                                                        .font_size = 14.0f,
+                                                        .weight = FontWeight::Bold,
+                                                        .color = tray_on ? on_acc : kText
+                                                    })
+                                                }
+                                            })
+                                        )
+                                    }
+                                })
+                            }
+                        });
+                    }()
                 }
             })
         }

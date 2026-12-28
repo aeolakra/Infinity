@@ -244,8 +244,8 @@ ExpressiveApp create_infinity_app() {
             .title_bar = TitleBarStyle::CustomDefault,
             .title_bar_title = "Infinity",
             .title_bar_icon_path = store.logo_path(),
-            .minimize_to_tray_on_close = (compile_time_platform() == TargetPlatform::Windows),
-            .enable_system_tray = (compile_time_platform() == TargetPlatform::Windows),
+            .minimize_to_tray_on_close = is_desktop_platform(compile_time_platform()) && store.minimize_to_tray_on_close(),
+            .enable_system_tray = is_desktop_platform(compile_time_platform()),
             .tray_tooltip = "Infinity (Receiving in background)",
             .tray_menu = {
                 TrayMenuItem{.id = "open",     .label = "Open Infinity", .on_click = []() { platform::SystemTray::trigger_activate(); }},

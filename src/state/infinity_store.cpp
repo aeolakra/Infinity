@@ -66,6 +66,9 @@ InfinityStore::InfinityStore() {
     }
     parallel_streams_ = static_cast<int>(
         pixelzero::native::Preferences::get_int("parallel_streams").value_or(3));
+    minimize_to_tray_on_close_ =
+        pixelzero::native::Preferences::get_bool("minimize_to_tray_on_close").value_or(true);
+    pixelzero::platform::SystemTray::set_minimize_to_tray_on_close(minimize_to_tray_on_close_);
 
     load_known_devices();
     load_history();
@@ -186,6 +189,21 @@ std::string InfinityStore::save_dir() const {
 int InfinityStore::parallel_streams() const {
     std::lock_guard<std::mutex> lk(state_mu_);
     return parallel_streams_;
+}
+
+bool InfinityStore::minimize_to_tray_on_close() const {
+    std::lock_guard<std::mutex> lk(state_mu_);
+    return minimize_to_tray_on_close_;
+}
+
+void InfinityStore::set_minimize_to_tray_on_close(bool enabled) {
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        minimize_to_tray_on_close_ = enabled;
+    }
+    (void)pixelzero::native::Preferences::set_bool("minimize_to_tray_on_close", enabled);
+    pixelzero::platform::SystemTray::set_minimize_to_tray_on_close(enabled);
+    notify_listeners();
 }
 
 void InfinityStore::save_profile(const std::string& name, uint32_t color) {

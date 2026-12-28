@@ -44,11 +44,13 @@ public:
     [[nodiscard]] std::string device_os() const;
     [[nodiscard]] std::string save_dir() const;
     [[nodiscard]] int parallel_streams() const;
+    [[nodiscard]] bool minimize_to_tray_on_close() const;
     [[nodiscard]] std::string logo_path() const { return logo_path_; }
 
     void save_profile(const std::string& name, uint32_t color);
     void set_save_dir(const std::string& dir);
     void set_parallel_streams(int count);
+    void set_minimize_to_tray_on_close(bool enabled);
 
     // Navigation & UI state
     [[nodiscard]] NavTab active_tab() const { return active_tab_; }
@@ -105,6 +107,7 @@ private:
     uint32_t avatar_color_ = 0x1ED760;
     std::string save_dir_;
     int parallel_streams_ = 3;
+    bool minimize_to_tray_on_close_ = true;
     std::string logo_path_;
 
     NavTab active_tab_ = NavTab::Receive;
