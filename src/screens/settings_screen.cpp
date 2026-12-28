@@ -1,6 +1,8 @@
 #include "screens/settings_screen.hpp"
 #include "screens/ui_theme.hpp"
 
+#include <thread>
+
 namespace infinity {
 
 using namespace pixelzero;
@@ -22,10 +24,19 @@ Widget build_settings_screen(InfinityStore& store) {
     Color accent = accent_of(store.avatar_color());
     Color on_acc = on_accent_of(store.avatar_color());
 
+    // Refined swatch picker with smooth outer selection rings
     std::vector<Widget> swatches;
     for (uint32_t rgb : kAvatarColors) {
         bool sel = (rgb == g_settings_color);
         Color c = Color::from_rgb(rgb);
+        Widget dot = Container({
+            .width = 28.0f,
+            .height = 28.0f,
+            .corner_radius = 14.0f,
+            .color = c,
+            .children = sel ? std::vector<Widget>{Center(icon(Icons.check, 14.0f, on_accent_of(rgb)))}
+                            : std::vector<Widget>{}
+        });
         swatches.push_back(GestureDetector(
             GestureCallbacks{.on_tap = [&store, rgb]() {
                 g_settings_color = rgb;
@@ -33,14 +44,13 @@ Widget build_settings_screen(InfinityStore& store) {
                 showToast("Accent color updated", Icons.palette, Color::from_rgb(rgb));
             }},
             Container({
-                .width = sel ? 34.0f : 28.0f,
-                .height = sel ? 34.0f : 28.0f,
-                .corner_radius = 17.0f,
-                .border_width = sel ? 2.5f : 0.0f,
-                .color = c,
-                .border_color = kText,
-                .children = sel ? std::vector<Widget>{Center(Icon(Icons.check, {.size = 15.0f, .color = on_accent_of(rgb)}))}
-                                : std::vector<Widget>{}
+                .width = 36.0f,
+                .height = 36.0f,
+                .corner_radius = 18.0f,
+                .border_width = sel ? 2.0f : 0.0f,
+                .color = Color{0, 0, 0, 0},
+                .border_color = sel ? c.with_alpha(200) : Color{0, 0, 0, 0},
+                .children = { Center(std::move(dot)) }
             })
         ));
     }
@@ -71,6 +81,8 @@ Widget build_settings_screen(InfinityStore& store) {
         )));
     }
 
+    std::string friendly_dir = friendly_folder_name(store.save_dir());
+
     return ScrollView({
         .key = "settings_scroll",
         .padding = EdgeInsets::all(20.0f),
@@ -79,7 +91,7 @@ Widget build_settings_screen(InfinityStore& store) {
                 .gap = 18.0f,
                 .cross_axis = CrossAxisAlignment::Stretch,
                 .children = {
-                    build_page_header("Settings", "Identity, Downloads folder, and multi-stream performance"),
+                    build_page_header("Settings", "Profile, save folder, and transfer performance"),
                     Container({
                         .padding = EdgeInsets::all(24.0f),
                         .corner_radius = 20.0f,
@@ -94,7 +106,7 @@ Widget build_settings_screen(InfinityStore& store) {
                                     Text("Discoverable Profile", {.font_size = 16.0f, .weight = FontWeight::Bold, .color = kText}),
                                     build_avatar(g_settings_color, 76.0f),
                                     Row({
-                                        .gap = 12.0f,
+                                        .gap = 10.0f,
                                         .main_axis = MainAxisAlignment::Center,
                                         .cross_axis = CrossAxisAlignment::Center,
                                         .children = std::move(swatches)
@@ -107,7 +119,7 @@ Widget build_settings_screen(InfinityStore& store) {
                                             TextField({
                                                 .key = "settings_name_input",
                                                 .text = g_settings_name,
-                                                .placeholder = "Your LAN name",
+                                                .placeholder = "Your device name",
                                                 .leading_icon = Icons.user,
                                                 .on_changed = [](const std::string& v) { g_settings_name = v; }
                                             })
@@ -141,8 +153,20 @@ Widget build_settings_screen(InfinityStore& store) {
                                 .cross_axis = CrossAxisAlignment::Stretch,
                                 .children = {
                                     Text("Default Save Location", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
-                                    Text(store.save_dir(), {.font_size = 13.0f, .color = accent}),
-                                    Text("Incoming files stream via temporary .infinity.part files and commit atomically to your Downloads folder (or Files app Documents on iOS).",
+                                    Column({
+                                        .gap = 2.0f,
+                                        .cross_axis = CrossAxisAlignment::Start,
+                                        .children = {
+                                            Text(friendly_dir, {.font_size = 16.0f, .weight = FontWeight::SemiBold, .color = accent}),
+                                            Text(store.save_dir(), {
+                                                .font_size = 11.5f,
+                                                .color = kMuted,
+                                                .overflow = TextOverflow::Ellipsis,
+                                                .max_lines = 1
+                                            })
+                                        }
+                                    }),
+                                    Text("Files write safely and appear in this folder once complete.",
                                          {.font_size = 12.0f, .color = kMuted}),
                                     Row({
                                         .gap = 10.0f,
@@ -154,13 +178,16 @@ Widget build_settings_screen(InfinityStore& store) {
                                                 .color = accent,
                                                 .text_color = on_acc,
                                                 .on_tap = [&store, accent]() {
-                                                    auto res = native::FilePicker::pick_directory();
-                                                    if (res.has_value() && !res->empty()) {
-                                                        store.set_save_dir(*res);
-                                                        showToast("Save folder updated", Icons.folder, accent);
-                                                    } else if (!res.has_value() && res.error().domain != ErrorDomain::Cancelled) {
-                                                        showToast("Folder picker not available on this OS", Icons.info, kMuted);
-                                                    }
+                                                    // Detached thread so Android Activity & Win32 dialog never block UI thread!
+                                                    std::thread([&store, accent]() {
+                                                        auto res = native::FilePicker::pick_directory();
+                                                        if (res.has_value() && !res->empty()) {
+                                                            store.set_save_dir(*res);
+                                                            showToast("Save folder updated", Icons.folder, accent);
+                                                        } else if (!res.has_value() && res.error().domain != ErrorDomain::Cancelled) {
+                                                            showToast("Folder picker not available", Icons.info, kMuted);
+                                                        }
+                                                    }).detach();
                                                 }
                                             })),
                                             FlexItem(Button({
@@ -171,7 +198,7 @@ Widget build_settings_screen(InfinityStore& store) {
                                                 .text_color = kText,
                                                 .on_tap = [&store, accent]() {
                                                     store.set_save_dir(native::FileSystem::downloads_dir());
-                                                    showToast("Reset to Downloads folder", Icons.folder, accent);
+                                                    showToast("Reset to Downloads", Icons.folder, accent);
                                                 }
                                             }))
                                         }
@@ -191,9 +218,9 @@ Widget build_settings_screen(InfinityStore& store) {
                                 .gap = 10.0f,
                                 .cross_axis = CrossAxisAlignment::Stretch,
                                 .children = {
-                                    Text("Multi-File Parallel Streams", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
-                                    Text("Opens multiple concurrent TCP data streams when sending multi-file batches for maximum LAN throughput.",
-                                         {.font_size = 12.0f, .color = kMuted}),
+                                    Text("Parallel Transfer Streams", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
+                                    Text("Send multiple files simultaneously for faster local network speeds.",
+                                         {.font_size = 12.5f, .color = kMuted}),
                                     Row({
                                         .gap = 8.0f,
                                         .children = std::move(stream_pills)

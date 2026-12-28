@@ -11,84 +11,93 @@ Widget build_receive_screen(InfinityStore& store) {
     bool receiving = eng.is_receiving();
     std::string ip = eng.local_ip();
     uint16_t port = eng.listen_port();
+    std::string addr_str = ip + " : " + std::to_string(port);
     Color accent = accent_of(store.avatar_color());
     Color on_acc = on_accent_of(store.avatar_color());
 
     std::vector<Widget> content;
     content.push_back(build_page_header(
         "Receive",
-        "Make this device discoverable over Wi-Fi / LAN",
-        build_pill(receiving ? "VISIBLE" : "OFFLINE", receiving ? accent : kMuted)
+        "Make this device discoverable on your local network",
+        build_status_pill(receiving ? "Online" : "Offline", receiving ? accent : kMuted, true)
     ));
 
-    // Hero Discoverable Card
-    content.push_back(Container({
-        .padding = EdgeInsets::all(24.0f),
-        .corner_radius = 22.0f,
-        .border_width = 1.0f,
-        .color = kSurface,
-        .border_color = receiving ? accent.with_alpha(110) : kBorder,
+    // Open, breathable hero radar avatar directly on canvas (zero heavy card box / border!)
+    content.push_back(Padding({
+        .padding = EdgeInsets::symmetric(0.0f, 18.0f),
         .children = {
             Column({
                 .gap = 16.0f,
                 .cross_axis = CrossAxisAlignment::Center,
                 .children = {
-                    build_avatar(store.avatar_color(), 88.0f),
+                    build_radar_hero(
+                        build_avatar(store.avatar_color(), 84.0f),
+                        receiving ? accent : kMuted,
+                        receiving,
+                        184.0f
+                    ),
                     Column({
-                        .gap = 4.0f,
+                        .gap = 8.0f,
                         .cross_axis = CrossAxisAlignment::Center,
                         .children = {
                             Text(store.user_name(), {
-                                .font_size = 22.0f,
+                                .font_size = 24.0f,
                                 .weight = FontWeight::Bold,
                                 .color = kText
                             }),
-                            Text(store.device_os() + "  |  " + ip + ":" + std::to_string(port), {
-                                .font_size = 13.5f,
-                                .color = kMuted
-                            })
+                            // Tap-to-copy network address pill
+                            GestureDetector(
+                                GestureCallbacks{.on_tap = [ip, port, accent]() {
+                                    (void)native::Clipboard::copy(ip + ":" + std::to_string(port));
+                                    showToast("Address copied", Icons.copy, accent);
+                                }},
+                                Container({
+                                    .padding = EdgeInsets::symmetric(14.0f, 7.0f),
+                                    .corner_radius = 999.0f,
+                                    .border_width = 1.0f,
+                                    .color = kSurface,
+                                    .border_color = kBorder,
+                                    .children = {
+                                        Row({
+                                            .gap = 8.0f,
+                                            .cross_axis = CrossAxisAlignment::Center,
+                                            .children = {
+                                                Text(addr_str, {
+                                                    .font_size = 13.0f,
+                                                    .weight = FontWeight::Medium,
+                                                    .color = Color::from_rgb(0xC8C8D2)
+                                                }),
+                                                icon(Icons.copy, 13.5f, kMuted)
+                                            }
+                                        })
+                                    }
+                                })
+                            )
                         }
                     }),
-                    Container({
-                        .padding = EdgeInsets::symmetric(14.0f, 8.0f),
-                        .corner_radius = 999.0f,
-                        .color = receiving ? accent.with_alpha(24) : kSurfaceHi,
+                    Padding({
+                        .padding = EdgeInsets{.top = 6.0f},
                         .children = {
-                            Row({
-                                .gap = 8.0f,
-                                .main_axis = MainAxisAlignment::Center,
-                                .cross_axis = CrossAxisAlignment::Center,
-                                .children = {
-                                    Icon(receiving ? Icons.wifi : Icons.shield, {
-                                        .size = 16.0f,
-                                        .color = receiving ? accent : kMuted
-                                    }),
-                                    Text(receiving
-                                             ? "mDNS active - ready to receive files"
-                                             : "Receiving paused - tap below to go online",
-                                         {.font_size = 13.0f, .color = receiving ? accent : kMuted})
+                            Button({
+                                .label = receiving ? "Stop Receiving" : "Start Receiving",
+                                .width = 248.0f,
+                                .height = 48.0f,
+                                .corner_radius = 24.0f,
+                                .color = receiving ? kSurfaceHi : accent,
+                                .text_color = receiving ? kText : on_acc,
+                                .on_tap = [&store, receiving, accent]() {
+                                    if (receiving) {
+                                        store.engine().stop_receiving();
+                                        showToast("Stopped receiving", Icons.wifi, kMuted);
+                                    } else {
+                                        if (store.engine().start_receiving()) {
+                                            showToast("Now visible on network", Icons.check_circle, accent);
+                                        } else {
+                                            showToast("Failed to start server", Icons.alert_triangle, kDanger);
+                                        }
+                                    }
                                 }
                             })
-                        }
-                    }),
-                    Button({
-                        .label = receiving ? "Stop Receiving" : "Start Receiving",
-                        .width = 250.0f,
-                        .height = 48.0f,
-                        .corner_radius = 24.0f,
-                        .color = receiving ? kSurfaceHi : accent,
-                        .text_color = receiving ? kText : on_acc,
-                        .on_tap = [&store, receiving, accent]() {
-                            if (receiving) {
-                                store.engine().stop_receiving();
-                                showToast("Stopped receiving", Icons.wifi, kMuted);
-                            } else {
-                                if (store.engine().start_receiving()) {
-                                    showToast("Discoverable on LAN", Icons.check_circle, accent);
-                                } else {
-                                    showToast("Failed to start server", Icons.alert_triangle, kDanger);
-                                }
-                            }
                         }
                     })
                 }
@@ -96,13 +105,14 @@ Widget build_receive_screen(InfinityStore& store) {
         }
     }));
 
-    // Save destination info (clickable to reveal folder in File Explorer!)
+    // Clean Save Destination card with human-friendly folder name
+    std::string friendly_dir = friendly_folder_name(store.save_dir());
     content.push_back(GestureDetector(
         GestureCallbacks{.on_tap = [&store]() {
             (void)native::FileSystem::reveal_in_explorer(store.save_dir());
         }},
         Container({
-            .padding = EdgeInsets::all(18.0f),
+            .padding = EdgeInsets::all(16.0f),
             .corner_radius = 18.0f,
             .border_width = 1.0f,
             .color = kSurface,
@@ -116,62 +126,22 @@ Widget build_receive_screen(InfinityStore& store) {
                             .width = 42.0f,
                             .height = 42.0f,
                             .corner_radius = 12.0f,
-                            .color = accent.with_alpha(28),
-                            .children = { Center(Icon(Icons.folder, {.size = 20.0f, .color = accent})) }
+                            .color = accent.with_alpha(24),
+                            .children = { Center(icon(Icons.folder, 20.0f, accent)) }
                         }),
                         FlexItem(Column({
                             .gap = 2.0f,
                             .cross_axis = CrossAxisAlignment::Start,
                             .children = {
-                                Text("Saving incoming files to", {.font_size = 12.5f, .color = kMuted}),
-                                Text(store.save_dir(), {
-                                    .font_size = 13.5f,
-                                    .weight = FontWeight::Medium,
-                                    .color = kText,
-                                    .overflow = TextOverflow::Ellipsis,
-                                    .max_lines = 1
+                                Text("Save Location", {.font_size = 12.0f, .color = kMuted}),
+                                Text(friendly_dir, {
+                                    .font_size = 15.0f,
+                                    .weight = FontWeight::SemiBold,
+                                    .color = kText
                                 })
                             }
                         })),
-                        Icon(Icons.chevron_right, {.size = 18.0f, .color = kMuted})
-                    }
-                })
-            }
-        })
-    ));
-
-    // Group Sharing shortcut
-    content.push_back(GestureDetector(
-        GestureCallbacks{.on_tap = [&store]() {
-            store.set_active_tab(NavTab::Group);
-        }},
-        Container({
-            .padding = EdgeInsets::all(18.0f),
-            .corner_radius = 18.0f,
-            .border_width = 1.0f,
-            .color = kSurface,
-            .border_color = kBorder,
-            .children = {
-                Row({
-                    .gap = 14.0f,
-                    .cross_axis = CrossAxisAlignment::Center,
-                    .children = {
-                        Container({
-                            .width = 42.0f,
-                            .height = 42.0f,
-                            .corner_radius = 12.0f,
-                            .color = accent.with_alpha(28),
-                            .children = { Center(Icon(Icons.users, {.size = 20.0f, .color = accent})) }
-                        }),
-                        FlexItem(Column({
-                            .gap = 2.0f,
-                            .cross_axis = CrossAxisAlignment::Start,
-                            .children = {
-                                Text("Group Sharing Mode", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
-                                Text("Create or join a multi-device room to share with everyone at once", {.font_size = 12.5f, .color = kMuted})
-                            }
-                        })),
-                        Icon(Icons.chevron_right, {.size = 18.0f, .color = kMuted})
+                        icon(Icons.chevron_right, 18.0f, kMuted)
                     }
                 })
             }
@@ -183,7 +153,7 @@ Widget build_receive_screen(InfinityStore& store) {
         .padding = EdgeInsets::all(20.0f),
         .children = {
             Column({
-                .gap = 18.0f,
+                .gap = 16.0f,
                 .cross_axis = CrossAxisAlignment::Stretch,
                 .children = std::move(content)
             })
@@ -212,7 +182,7 @@ Widget build_incoming_offer_overlay(InfinityStore& store) {
 
     return Container({
         .key = "incoming_offer_backdrop",
-        .color = Color{0, 0, 0, 175},
+        .color = Color{0, 0, 0, 178},
         .children = {
             Center(
                 Container({
@@ -221,7 +191,7 @@ Widget build_incoming_offer_overlay(InfinityStore& store) {
                     .corner_radius = 28.0f,
                     .border_width = 1.0f,
                     .color = Color::from_rgb(0x1C1C1E),
-                    .border_color = Color{255, 255, 255, 42},
+                    .border_color = Color{255, 255, 255, 40},
                     .children = {
                         Column({
                             .gap = 14.0f,

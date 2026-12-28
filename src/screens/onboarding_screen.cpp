@@ -129,7 +129,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
                                         .height = 48.0f,
                                         .corner_radius = 24.0f,
                                         .color = Color::from_rgb(g_color_draft),
-                                        .text_color = kBg,
+                                        .text_color = on_accent_of(g_color_draft),
                                         .on_tap = submit
                                     })
                                 }

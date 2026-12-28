@@ -17,27 +17,40 @@ using namespace pixelzero;
 using namespace infinity;
 using namespace infinity::ui;
 
-// Exact Pixel0Music Navigation Item design (crisp white active, #9E9EA6 inactive, subtle white pill on desktop rail)
-Widget build_nav_item(IconData icon, const std::string& label, bool active,
-                      std::function<void()> on_tap, bool vertical_rail) {
-    Color fg = active ? Color::from_rgb(0xFFFFFF) : Color::from_rgb(0x9E9EA6);
+Widget build_nav_item(IconData ic, const std::string& label, bool active,
+                      Color accent, std::function<void()> on_tap, bool vertical_rail) {
+    Color fg = active ? accent : kMuted;
+    Widget icon_holder = active
+        ? Container({
+              .padding = EdgeInsets::symmetric(14.0f, 5.0f),
+              .corner_radius = 999.0f,
+              .color = accent.with_alpha(28),
+              .children = { Center(icon(ic, 20.0f, fg)) }
+          })
+        : Container({
+              .padding = EdgeInsets::symmetric(14.0f, 5.0f),
+              .corner_radius = 999.0f,
+              .color = Color{0, 0, 0, 0},
+              .children = { Center(icon(ic, 20.0f, fg)) }
+          });
+
     Widget item = GestureDetector(
         GestureCallbacks{.on_tap = std::move(on_tap)},
         Container({
-            .height = vertical_rail ? 58.0f : 56.0f,
-            .padding = EdgeInsets::symmetric(4.0f, 6.0f),
+            .height = vertical_rail ? 60.0f : 58.0f,
+            .padding = EdgeInsets::symmetric(2.0f, 4.0f),
             .corner_radius = 12.0f,
-            .color = (vertical_rail && active) ? Color{255, 255, 255, 18} : Color{0, 0, 0, 0},
+            .color = Color{0, 0, 0, 0},
             .children = {
                 Center(Column({
-                    .gap = 4.0f,
+                    .gap = 3.0f,
                     .cross_axis = CrossAxisAlignment::Center,
                     .children = {
-                        Icon(icon, {.size = 22.0f, .color = fg}),
+                        std::move(icon_holder),
                         Text(label, {
                             .font_size = 11.0f,
                             .weight = active ? FontWeight::Bold : FontWeight::Medium,
-                            .color = fg
+                            .color = active ? kText : kMuted
                         })
                     }
                 }))
@@ -54,6 +67,7 @@ Widget build_main_shell(InfinityStore& store) {
     }
     const auto mq = MediaQuery::of();
     bool use_rail = mq.is_tablet() || mq.is_desktop() || mq.is_landscape();
+    Color accent = accent_of(store.avatar_color());
 
     Widget active_page;
     switch (store.active_tab()) {
@@ -67,7 +81,7 @@ Widget build_main_shell(InfinityStore& store) {
 
     auto make_tabs = [&](bool rail) -> std::vector<Widget> {
         auto tab = [&](IconData ic, const char* lbl, NavTab t) {
-            Widget w = build_nav_item(ic, lbl, store.active_tab() == t, [&store, t]() {
+            Widget w = build_nav_item(ic, lbl, store.active_tab() == t, accent, [&store, t]() {
                 store.set_active_tab(t);
             }, rail);
             return rail ? std::move(w) : FlexItem(std::move(w));
@@ -84,9 +98,8 @@ Widget build_main_shell(InfinityStore& store) {
         return list;
     };
 
-    // Clean Pixel0Music-style top header on mobile: [Logo] Infinity ---- [Settings]
     Widget mobile_header = Padding({
-        .padding = EdgeInsets{.left = 18.0f, .top = 10.0f, .right = 18.0f, .bottom = 4.0f},
+        .padding = EdgeInsets{.left = 20.0f, .top = 10.0f, .right = 20.0f, .bottom = 4.0f},
         .children = {
             Row({
                 .cross_axis = CrossAxisAlignment::Center,
@@ -102,9 +115,9 @@ Widget build_main_shell(InfinityStore& store) {
                             .height = 36.0f,
                             .corner_radius = 18.0f,
                             .border_width = 1.0f,
-                            .color = store.active_tab() == NavTab::Settings ? accent_of(store.avatar_color()).with_alpha(32) : kSurface,
-                            .border_color = store.active_tab() == NavTab::Settings ? accent_of(store.avatar_color()) : kBorder,
-                            .children = { Center(Icon(Icons.settings, {.size = 18.0f, .color = kText})) }
+                            .color = store.active_tab() == NavTab::Settings ? accent.with_alpha(30) : kSurface,
+                            .border_color = store.active_tab() == NavTab::Settings ? accent : kBorder,
+                            .children = { Center(icon(Icons.settings, 18.0f, store.active_tab() == NavTab::Settings ? accent : kText)) }
                         })
                     )
                 }
@@ -125,10 +138,10 @@ Widget build_main_shell(InfinityStore& store) {
             .cross_axis = CrossAxisAlignment::Stretch,
             .children = {
                 Container({
-                    .width = 78.0f,
+                    .width = 82.0f,
                     .padding = EdgeInsets::symmetric(6.0f, 10.0f),
                     .border_width = 1.0f,
-                    .color = Color::from_rgb(0x0D0D0D),
+                    .color = Color::from_rgb(0x0E0E12),
                     .border_color = kBorder,
                     .children = {
                         Column({
@@ -156,7 +169,7 @@ Widget build_main_shell(InfinityStore& store) {
                 Container({
                     .padding = EdgeInsets{.left = 6.0f, .top = 6.0f, .right = 6.0f, .bottom = 10.0f},
                     .border_width = 1.0f,
-                    .color = Color::from_rgb(0x0D0D0D),
+                    .color = Color::from_rgb(0x0E0E12),
                     .border_color = kBorder,
                     .children = {
                         Row({

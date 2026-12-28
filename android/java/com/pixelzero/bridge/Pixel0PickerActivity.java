@@ -21,39 +21,52 @@ public class Pixel0PickerActivity extends Activity {
     private static final String EXTRA_MODE  = "pz_mode";
     private static final String EXTRA_MULTI = "pz_multi";
 
+    private boolean delivered = false;
+    private String mode = "files";
+
     public static native void nativeOnFilesPicked(String[] paths);
     public static native void nativeOnDirPicked(String path);
 
     public static void launchFilePicker(Activity host, boolean allowMultiple) {
         if (host == null) return;
-        Intent i = new Intent(host, Pixel0PickerActivity.class);
-        i.putExtra(EXTRA_MODE, "files");
-        i.putExtra(EXTRA_MULTI, allowMultiple);
-        host.startActivity(i);
+        host.runOnUiThread(() -> {
+            Intent i = new Intent(host, Pixel0PickerActivity.class);
+            i.putExtra(EXTRA_MODE, "files");
+            i.putExtra(EXTRA_MULTI, allowMultiple);
+            host.startActivity(i);
+        });
     }
 
     public static void launchDirPicker(Activity host) {
         if (host == null) return;
-        Intent i = new Intent(host, Pixel0PickerActivity.class);
-        i.putExtra(EXTRA_MODE, "dir");
-        host.startActivity(i);
+        host.runOnUiThread(() -> {
+            Intent i = new Intent(host, Pixel0PickerActivity.class);
+            i.putExtra(EXTRA_MODE, "dir");
+            host.startActivity(i);
+        });
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        String mode = getIntent().getStringExtra(EXTRA_MODE);
-        if ("dir".equals(mode)) {
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-            startActivityForResult(intent, REQ_PICK_DIR);
-        } else {
-            boolean multi = getIntent().getBooleanExtra(EXTRA_MULTI, true);
-            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType("*/*");
-            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multi);
-            startActivityForResult(intent, REQ_PICK_FILES);
+        String m = getIntent().getStringExtra(EXTRA_MODE);
+        if (m != null) mode = m;
+        try {
+            if ("dir".equals(mode)) {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                startActivityForResult(intent, REQ_PICK_DIR);
+            } else {
+                boolean multi = getIntent().getBooleanExtra(EXTRA_MULTI, true);
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType("*/*");
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multi);
+                startActivityForResult(intent, REQ_PICK_FILES);
+            }
+        } catch (Throwable t) {
+            deliverCancel();
+            finish();
         }
     }
 
@@ -65,6 +78,7 @@ public class Pixel0PickerActivity extends Activity {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 resolved = resolveTreeUriToPath(data.getData());
             }
+            delivered = true;
             try { nativeOnDirPicked(resolved); } catch (Throwable ignored) {}
             finish();
             return;
@@ -83,9 +97,25 @@ public class Pixel0PickerActivity extends Activity {
                     if (p != null) out.add(p);
                 }
             }
+            delivered = true;
             try { nativeOnFilesPicked(out.toArray(new String[0])); } catch (Throwable ignored) {}
             finish();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (!delivered) deliverCancel();
+    }
+
+    private void deliverCancel() {
+        if (delivered) return;
+        delivered = true;
+        try {
+            if ("dir".equals(mode)) nativeOnDirPicked("");
+            else nativeOnFilesPicked(new String[0]);
+        } catch (Throwable ignored) {}
     }
 
     private String resolveTreeUriToPath(Uri treeUri) {

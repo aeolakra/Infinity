@@ -6,12 +6,17 @@ namespace infinity {
 using namespace pixelzero;
 using namespace infinity::ui;
 
+namespace {
+int g_history_filter = 0; // 0 = All, 1 = Sent, 2 = Received
+} // namespace
+
 Widget build_history_screen(InfinityStore& store) {
-    auto list = store.history();
+    auto all_list = store.history();
     Color accent = accent_of(store.avatar_color());
+    Color on_acc = on_accent_of(store.avatar_color());
 
     std::optional<Widget> clear_btn;
-    if (!list.empty()) {
+    if (!all_list.empty()) {
         clear_btn = GestureDetector(
             GestureCallbacks{.on_tap = [&store]() {
                 store.clear_history();
@@ -30,7 +35,7 @@ Widget build_history_screen(InfinityStore& store) {
         );
     }
 
-    if (list.empty()) {
+    if (all_list.empty()) {
         return Padding({
             .padding = EdgeInsets::all(20.0f),
             .children = {
@@ -44,13 +49,13 @@ Widget build_history_screen(InfinityStore& store) {
                             .cross_axis = CrossAxisAlignment::Center,
                             .children = {
                                 Container({
-                                    .width = 64.0f,
-                                    .height = 64.0f,
-                                    .corner_radius = 32.0f,
+                                    .width = 72.0f,
+                                    .height = 72.0f,
+                                    .corner_radius = 36.0f,
                                     .border_width = 1.0f,
-                                    .color = kSurface,
-                                    .border_color = kBorder,
-                                    .children = { Center(Icon(Icons.clock, {.size = 28.0f, .color = kMuted})) }
+                                    .color = accent.with_alpha(18),
+                                    .border_color = accent.with_alpha(44),
+                                    .children = { Center(icon(Icons.clock, 28.0f, accent)) }
                                 }),
                                 Text("No transfers yet", {.font_size = 17.0f, .weight = FontWeight::Bold, .color = kText}),
                                 Text("Completed, declined, and cancelled transfers will appear here.",
@@ -63,15 +68,58 @@ Widget build_history_screen(InfinityStore& store) {
         });
     }
 
+    // Segmented Filter Bar (All | Sent | Received)
+    auto seg_chip = [&](const char* lbl, int idx) {
+        bool active = (g_history_filter == idx);
+        return FlexItem(GestureDetector(
+            GestureCallbacks{.on_tap = [idx]() {
+                g_history_filter = idx;
+                Navigator::request_rebuild();
+            }},
+            Container({
+                .height = 36.0f,
+                .corner_radius = 18.0f,
+                .color = active ? accent : Color{0, 0, 0, 0},
+                .children = {
+                    Center(Text(lbl, {
+                        .font_size = 12.5f,
+                        .weight = FontWeight::Bold,
+                        .color = active ? on_acc : kMuted
+                    }))
+                }
+            })
+        ));
+    };
+
     std::vector<Widget> items;
     items.push_back(build_page_header(
         "History",
         "Recent sent and received transfers",
         std::move(clear_btn)
     ));
+    items.push_back(Container({
+        .padding = EdgeInsets::all(4.0f),
+        .corner_radius = 22.0f,
+        .border_width = 1.0f,
+        .color = kSurface,
+        .border_color = kBorder,
+        .children = {
+            Row({
+                .gap = 4.0f,
+                .children = {
+                    seg_chip("All", 0),
+                    seg_chip("Sent", 1),
+                    seg_chip("Received", 2)
+                }
+            })
+        }
+    }));
 
-    for (const auto& e : list) {
+    for (const auto& e : all_list) {
         bool is_sent = (e.direction == "Sent");
+        if (g_history_filter == 1 && !is_sent) continue;
+        if (g_history_filter == 2 && is_sent) continue;
+
         bool is_done = (e.status == "Completed");
         Color sc = is_done ? accent
                  : (e.status == "Declined" || e.status == "Failed") ? kDanger
@@ -83,9 +131,9 @@ Widget build_history_screen(InfinityStore& store) {
             .width = 40.0f,
             .height = 40.0f,
             .corner_radius = 12.0f,
-            .color = accent.with_alpha(26),
+            .color = accent.with_alpha(24),
             .children = {
-                Center(Icon(is_sent ? Icons.upload : Icons.download, {.size = 18.0f, .color = accent}))
+                Center(icon(is_sent ? Icons.upload : Icons.download, 18.0f, accent))
             }
         }));
         row_kids.push_back(FlexItem(Column({
@@ -113,7 +161,7 @@ Widget build_history_screen(InfinityStore& store) {
                     .padding = EdgeInsets::all(8.0f),
                     .corner_radius = 999.0f,
                     .color = kSurfaceHi,
-                    .children = { Icon(Icons.folder, {.size = 15.0f, .color = kText}) }
+                    .children = { icon(Icons.folder, 15.0f, kText) }
                 })
             ));
         }
