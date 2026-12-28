@@ -107,57 +107,65 @@ Widget build_receive_screen(InfinityStore& store) {
         }
     }));
 
-    // Clean Save Destination card: tap to pick a new save folder on any platform
-    std::string friendly_dir = friendly_folder_name(store.save_dir());
-    content.push_back(GestureDetector(
-        GestureCallbacks{.on_tap = [&store, accent]() {
-            std::thread([&store, accent]() {
-                auto res = native::FilePicker::pick_directory();
-                if (res.has_value() && !res->empty()) {
-                    store.set_save_dir(*res);
-                    showToast("Save folder updated", Icons.folder, accent);
-                } else if (!res.has_value() && res.error().domain != ErrorDomain::Cancelled) {
-                    showToast("Folder picker not available", Icons.info, kMuted);
-                }
-            }).detach();
-        }},
-        Container({
-            .padding = EdgeInsets::all(18.0f),
-            .corner_radius = 18.0f,
-            .border_width = 1.0f,
-            .color = kSurface,
-            .border_color = kBorder,
-            .children = {
-                Row({
-                    .gap = 14.0f,
-                    .cross_axis = CrossAxisAlignment::Center,
-                    .children = {
-                        Container({
-                            .width = 44.0f,
-                            .height = 44.0f,
-                            .corner_radius = 12.0f,
-                            .color = accent.with_alpha(24),
-                            .children = { Center(icon(Icons.folder, 21.0f, accent)) }
-                        }),
-                        FlexItem(Column({
-                            .gap = 3.0f,
-                            .cross_axis = CrossAxisAlignment::Start,
-                            .children = {
-                                Text("Save Location", {.font_size = 13.5f, .color = kMuted}),
-                                Text(friendly_dir, {
-                                    .font_size = 16.5f,
-                                    .weight = FontWeight::SemiBold,
-                                    .color = kText
-                                })
-                            }
-                        })),
-                        Text("Change", {.font_size = 13.5f, .weight = FontWeight::SemiBold, .color = accent}),
-                        icon(Icons.chevron_right, 18.0f, kMuted)
+    // Clean Save Destination card (on iOS, always saves to Files App -> On My iPhone / Infinity)
+    const bool is_ios = (compile_time_platform() == TargetPlatform::IOS);
+    std::string friendly_dir = is_ios ? "Files App (On My iPhone / Infinity)" : friendly_folder_name(store.save_dir());
+    std::vector<Widget> save_row_children;
+    save_row_children.push_back(Container({
+        .width = 44.0f,
+        .height = 44.0f,
+        .corner_radius = 12.0f,
+        .color = accent.with_alpha(24),
+        .children = { Center(icon(Icons.folder, 21.0f, accent)) }
+    }));
+    save_row_children.push_back(FlexItem(Column({
+        .gap = 3.0f,
+        .cross_axis = CrossAxisAlignment::Start,
+        .children = {
+            Text("Save Location", {.font_size = 13.5f, .color = kMuted}),
+            Text(friendly_dir, {
+                .font_size = 16.5f,
+                .weight = FontWeight::SemiBold,
+                .color = kText
+            })
+        }
+    })));
+    if (!is_ios) {
+        save_row_children.push_back(Text("Change", {.font_size = 13.5f, .weight = FontWeight::SemiBold, .color = accent}));
+        save_row_children.push_back(icon(Icons.chevron_right, 18.0f, kMuted));
+    }
+    Widget save_card = Container({
+        .padding = EdgeInsets::all(18.0f),
+        .corner_radius = 18.0f,
+        .border_width = 1.0f,
+        .color = kSurface,
+        .border_color = kBorder,
+        .children = {
+            Row({
+                .gap = 14.0f,
+                .cross_axis = CrossAxisAlignment::Center,
+                .children = std::move(save_row_children)
+            })
+        }
+    });
+    if (is_ios) {
+        content.push_back(std::move(save_card));
+    } else {
+        content.push_back(GestureDetector(
+            GestureCallbacks{.on_tap = [&store, accent]() {
+                std::thread([&store, accent]() {
+                    auto res = native::FilePicker::pick_directory();
+                    if (res.has_value() && !res->empty()) {
+                        store.set_save_dir(*res);
+                        showToast("Save folder updated", Icons.folder, accent);
+                    } else if (!res.has_value() && res.error().domain != ErrorDomain::Cancelled) {
+                        showToast("Folder picker not available", Icons.info, kMuted);
                     }
-                })
-            }
-        })
-    ));
+                }).detach();
+            }},
+            std::move(save_card)
+        ));
+    }
 
     return ScrollView({
         .key = "receive_scroll",

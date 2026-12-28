@@ -379,9 +379,17 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
         uint64_t fsize = 0;
         try { if (hdr.fields.count("size")) fsize = std::stoull(hdr.fields.at("size")); } catch (...) {}
 
+        std::error_code dir_ec;
+        fs::create_directories(fs::path(rx->save_dir), dir_ec);
         auto dest = unique_destination_path(fs::path(rx->save_dir), fname);
         AtomicPartFile writer;
         if (!writer.open(dest)) {
+            // Fallback to OS default Downloads / iOS Documents if saved folder is unwritable
+            std::string fb = pixelzero::native::FileSystem::downloads_dir();
+            fs::create_directories(fs::path(fb), dir_ec);
+            dest = unique_destination_path(fs::path(fb), fname);
+        }
+        if (!writer.is_open() && !writer.open(dest)) {
             {
                 std::lock_guard<std::mutex> lk(mu_);
                 auto it = rx->file_index_by_id.find(fid);

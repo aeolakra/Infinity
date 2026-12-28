@@ -117,6 +117,7 @@ public:
     AtomicPartFile& operator=(const AtomicPartFile&) = delete;
 
     bool open(const std::filesystem::path& final_path);
+    [[nodiscard]] bool is_open() const noexcept { return fp_ != nullptr; }
     bool write(const void* data, size_t len);
     bool commit();
     void abort();

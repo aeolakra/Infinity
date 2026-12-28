@@ -148,27 +148,31 @@ Widget build_settings_screen(InfinityStore& store) {
                         .color = kSurface,
                         .border_color = kBorder,
                         .children = {
-                            Column({
-                                .gap = 10.0f,
-                                .cross_axis = CrossAxisAlignment::Stretch,
-                                .children = {
-                                    Text("Default Save Location", {.font_size = 17.0f, .weight = FontWeight::Bold, .color = kText}),
-                                    Column({
-                                        .gap = 3.0f,
-                                        .cross_axis = CrossAxisAlignment::Start,
-                                        .children = {
-                                            Text(friendly_dir, {.font_size = 17.5f, .weight = FontWeight::SemiBold, .color = accent}),
-                                            Text(store.save_dir(), {
-                                                .font_size = 13.0f,
-                                                .color = kMuted,
-                                                .overflow = TextOverflow::Ellipsis,
-                                                .max_lines = 1
-                                            })
-                                        }
-                                    }),
-                                    Text("Files write safely and appear in this folder once complete.",
-                                         {.font_size = 13.5f, .color = kMuted}),
-                                    Row({
+                            [&]() {
+                                const bool is_ios = (compile_time_platform() == TargetPlatform::IOS);
+                                std::vector<Widget> loc_children;
+                                loc_children.push_back(Text("Default Save Location", {.font_size = 17.0f, .weight = FontWeight::Bold, .color = kText}));
+                                loc_children.push_back(Column({
+                                    .gap = 3.0f,
+                                    .cross_axis = CrossAxisAlignment::Start,
+                                    .children = {
+                                        Text(is_ios ? "Files App (On My iPhone / Infinity)" : friendly_dir,
+                                             {.font_size = 17.5f, .weight = FontWeight::SemiBold, .color = accent}),
+                                        Text(is_ios ? "On My iPhone > Infinity (Documents)" : store.save_dir(), {
+                                            .font_size = 13.0f,
+                                            .color = kMuted,
+                                            .overflow = TextOverflow::Ellipsis,
+                                            .max_lines = 1
+                                        })
+                                    }
+                                }));
+                                loc_children.push_back(Text(
+                                    is_ios
+                                        ? "Received files are saved directly to your iPhone Documents folder and appear in the Files app."
+                                        : "Files write safely and appear in this folder once complete.",
+                                    {.font_size = 13.5f, .color = kMuted}));
+                                if (!is_ios) {
+                                    loc_children.push_back(Row({
                                         .gap = 10.0f,
                                         .children = {
                                             FlexItem(Button({
@@ -178,7 +182,6 @@ Widget build_settings_screen(InfinityStore& store) {
                                                 .color = accent,
                                                 .text_color = on_acc,
                                                 .on_tap = [&store, accent]() {
-                                                    // Detached thread so Android Activity & Win32 dialog never block UI thread!
                                                     std::thread([&store, accent]() {
                                                         auto res = native::FilePicker::pick_directory();
                                                         if (res.has_value() && !res->empty()) {
@@ -202,9 +205,14 @@ Widget build_settings_screen(InfinityStore& store) {
                                                 }
                                             }))
                                         }
-                                    })
+                                    }));
                                 }
-                            })
+                                return Column({
+                                    .gap = 10.0f,
+                                    .cross_axis = CrossAxisAlignment::Stretch,
+                                    .children = std::move(loc_children)
+                                });
+                            }()
                         }
                     }),
                     Container({

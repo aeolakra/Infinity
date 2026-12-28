@@ -52,8 +52,18 @@ InfinityStore::InfinityStore() {
     user_name_ = pixelzero::native::Preferences::get_string("user_name").value_or("");
     avatar_color_ = static_cast<uint32_t>(
         pixelzero::native::Preferences::get_int("avatar_color").value_or(0x1ED760));
-    save_dir_ = pixelzero::native::Preferences::get_string("save_dir")
-                    .value_or(pixelzero::native::FileSystem::downloads_dir());
+    if (pixelzero::compile_time_platform() == pixelzero::TargetPlatform::IOS) {
+        // iOS rotates the sandbox container UUID on reinstall/update, so always resolve
+        // Documents dynamically inside the active container (visible in Files app).
+        save_dir_ = pixelzero::native::FileSystem::downloads_dir();
+    } else {
+        save_dir_ = pixelzero::native::Preferences::get_string("save_dir")
+                        .value_or(pixelzero::native::FileSystem::downloads_dir());
+        std::error_code dir_ec;
+        if (save_dir_.empty() || (!fs::exists(save_dir_, dir_ec) && !fs::create_directories(save_dir_, dir_ec))) {
+            save_dir_ = pixelzero::native::FileSystem::downloads_dir();
+        }
+    }
     parallel_streams_ = static_cast<int>(
         pixelzero::native::Preferences::get_int("parallel_streams").value_or(3));
 
