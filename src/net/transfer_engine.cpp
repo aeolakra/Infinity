@@ -16,7 +16,7 @@ namespace infinity::net {
 namespace {
 constexpr const char* kServiceTypePeer  = "_infinity._tcp.local.";
 constexpr const char* kServiceTypeGroup = "_infinity-grp._tcp.local.";
-constexpr size_t kChunkSize = 512 * 1024; // 512 KB fixed streaming buffer
+constexpr size_t kChunkSize = 128 * 1024; // 128 KB low-footprint streaming buffer (<= 512 KB total across 4 streams)
 } // namespace
 
 TransferEngine::TransferEngine() {

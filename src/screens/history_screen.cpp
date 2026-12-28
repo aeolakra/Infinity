@@ -47,8 +47,8 @@ Widget build_history_screen(InfinityStore& store) {
                                     .width = 64.0f,
                                     .height = 64.0f,
                                     .corner_radius = 32.0f,
-                                    .color = kSurface,
                                     .border_width = 1.0f,
+                                    .color = kSurface,
                                     .border_color = kBorder,
                                     .children = { Center(Icon(Icons.clock, {.size = 28.0f, .color = kMuted})) }
                                 }),

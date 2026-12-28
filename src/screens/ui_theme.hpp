@@ -11,13 +11,13 @@ namespace infinity::ui {
 
 using namespace pixelzero;
 
-// Minimal dark palette matching Pixel0Music (#121212 canvas, #181818 cards)
-inline constexpr Color kBg        = Color::from_rgb(0x121212);
-inline constexpr Color kSurface   = Color::from_rgb(0x181818);
-inline constexpr Color kSurfaceHi = Color::from_rgb(0x26262A);
-inline constexpr Color kBorder    = Color{255, 255, 255, 22};
+// Apple HIG dark palette (#0B0B0D canvas, #1C1C1E secondary grouped surface, hairline separators)
+inline constexpr Color kBg        = Color::from_rgb(0x0B0B0D);
+inline constexpr Color kSurface   = Color::from_rgb(0x1C1C1E);
+inline constexpr Color kSurfaceHi = Color::from_rgb(0x2C2C2E);
+inline constexpr Color kBorder    = Color{255, 255, 255, 18};
 inline constexpr Color kText      = Color::from_rgb(0xFFFFFF);
-inline constexpr Color kMuted     = Color::from_rgb(0x9E9EA6);
+inline constexpr Color kMuted     = Color::from_rgb(0x8E8E93);
 inline constexpr Color kAccent    = Color::from_rgb(0x1ED760);
 inline constexpr Color kSuccess   = Color::from_rgb(0x1ED760);
 inline constexpr Color kWarning   = Color::from_rgb(0xFF9F0A);

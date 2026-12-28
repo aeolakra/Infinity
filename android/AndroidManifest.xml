@@ -25,7 +25,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:theme="@style/Theme.PixelZero.Launch"
-        android:hasCode="false"
+        android:hasCode="true"
         android:debuggable="true"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="false"
@@ -43,5 +43,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name="com.pixelzero.bridge.Pixel0PickerActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:exported="false"
+            android:configChanges="orientation|keyboardHidden|screenSize" />
     </application>
 </manifest>

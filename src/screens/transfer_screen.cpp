@@ -82,7 +82,7 @@ Widget build_transfer_screen(InfinityStore& store) {
         })));
         if (is_done && !fpath.empty()) {
             header_row.push_back(GestureDetector(
-                GestureCallbacks{.on_tap = [fpath, accent]() {
+                GestureCallbacks{.on_tap = [fpath]() {
                     auto st = native::FileSystem::open_file(fpath);
                     if (!st.ok()) showToast("Could not open file", Icons.alert_triangle, kWarning);
                 }},
