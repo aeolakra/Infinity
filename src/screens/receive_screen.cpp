@@ -132,7 +132,10 @@ Widget build_receive_screen(InfinityStore& store) {
             })
         }
     })));
-    if (!is_ios) {
+    if (is_ios) {
+        save_row_children.push_back(Text("Open", {.font_size = 13.5f, .weight = FontWeight::SemiBold, .color = accent}));
+        save_row_children.push_back(icon(Icons.chevron_right, 18.0f, kMuted));
+    } else {
         save_row_children.push_back(Text("Change", {.font_size = 13.5f, .weight = FontWeight::SemiBold, .color = accent}));
         save_row_children.push_back(icon(Icons.chevron_right, 18.0f, kMuted));
     }
@@ -151,7 +154,12 @@ Widget build_receive_screen(InfinityStore& store) {
         }
     });
     if (is_ios) {
-        content.push_back(std::move(save_card));
+        content.push_back(GestureDetector(
+            GestureCallbacks{.on_tap = [&store]() {
+                (void)native::FileSystem::reveal_in_explorer(store.save_dir());
+            }},
+            std::move(save_card)
+        ));
     } else {
         content.push_back(GestureDetector(
             GestureCallbacks{.on_tap = [&store, accent]() {
