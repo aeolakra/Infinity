@@ -30,6 +30,79 @@
 - **Device Trust & Always Allow**: Each device generates a persistent UUID v4 stored in OS secure storage. Mark trusted devices as **Always Allow** in the Devices tab for instant zero-prompt transfers.
 - **Background Tray & Graceful Shutdown**: Optional **Minimize to System Tray / Menu Bar on Close** toggle on desktop, plus clean socket, transfer, group, and mDNS teardown on exit.
 
+---
+
+## Desktop Showcase (Windows / macOS / Linux)
+
+<p align="center">
+  <img src="screenshots/desktop_receive.jpg" alt="Infinity Receive Screen" width="100%" /><br/>
+  <sub><b>Receive &amp; LAN Presence</b>: Animated radar avatar, one-tap IP:port copy pill, online status badge, and quick save folder switcher.</sub>
+</p>
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center" width="50%">
+        <img src="screenshots/desktop_send.jpg" alt="Infinity Send Screen" width="100%" /><br/>
+        <b>Nearby Discovery &amp; Direct IP</b><br/>
+        <sub>Automatic multi-NIC mDNS discovery of nearby devices alongside a compact Direct IP Connect fallback bar.</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="screenshots/desktop_incoming_request.jpg" alt="Incoming Transfer Request" width="100%" /><br/>
+        <b>Incoming Transfer Prompt</b><br/>
+        <sub>Clean accept/decline confirmation dialog with sender device info, file count, and total size.</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <img src="screenshots/desktop_transfer_complete.jpg" alt="Transfer Completed View" width="100%" /><br/>
+        <b>Live Transfer Progress &amp; Actions</b><br/>
+        <sub>Real-time progress tracking with one-click Open and Show in Folder actions upon completion.</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="screenshots/desktop_group_lobby.jpg" alt="Group Sharing Lobby" width="100%" /><br/>
+        <b>Group Sharing Lobby</b><br/>
+        <sub>Create a LAN group room, manage live members with Host indicators, and launch multi-device broadcast transfers.</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <img src="screenshots/desktop_devices.jpg" alt="Devices and Permissions" width="100%" /><br/>
+        <b>Devices &amp; Always Allow</b><br/>
+        <sub>Persistent UUID v4 device identity with per-device Always Allow auto-accept toggles for trusted hardware.</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="screenshots/desktop_history.jpg" alt="Transfer History" width="100%" /><br/>
+        <b>Transfer History</b><br/>
+        <sub>Filterable All, Sent, and Received log with status badges and instant file-location reveal.</sub>
+      </td>
+    </tr>
+    <tr>
+      <td align="center" width="50%">
+        <img src="screenshots/desktop_settings.jpg" alt="Settings Screen" width="100%" /><br/>
+        <b>Profile, Accent &amp; Save Location</b><br/>
+        <sub>Customizable discoverable name, dynamic accent color swatches, and default save folder management.</sub>
+      </td>
+      <td align="center" width="50%">
+        <img src="screenshots/desktop_windows_share_sheet.jpg" alt="Windows 11 Share Sheet" width="100%" /><br/>
+        <b>Native Windows 11 Share Sheet</b><br/>
+        <sub>Registered as a native OS Share Target so you can share files straight into Infinity from Explorer or any app.</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+<p align="center">
+  <img src="screenshots/desktop_windows_sendto.jpg" alt="Windows Explorer Send To Menu" width="75%" /><br/>
+  <sub><b>Explorer Send To Integration</b>: Right-click any file or batch in Windows File Explorer and send directly to Infinity.</sub>
+</p>
+
+---
+
+## Downloads
+
+Pre-built binaries for Windows, macOS, iOS, and Android (split-per-ABI) are available on the [Releases](https://github.com/sudarshan0sharma/Infinity/releases) page.
+
 ## Building
 
 Infinity uses the **Pixel0** SDK and CLI. Clone [Pixel0](https://github.com/sudarshan0sharma/Pixel0) and place this repository under `examples/infinity` (or pass `-DPIXELZERO_SDK_ROOT=<path>`).
