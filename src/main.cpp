@@ -1,0 +1,216 @@
+#include "screens/devices_screen.hpp"
+#include "screens/history_screen.hpp"
+#include "screens/onboarding_screen.hpp"
+#include "screens/receive_screen.hpp"
+#include "screens/send_screen.hpp"
+#include "screens/settings_screen.hpp"
+#include "screens/transfer_screen.hpp"
+#include "screens/ui_theme.hpp"
+#include "state/infinity_store.hpp"
+
+#include <pixelzero/base.hpp>
+
+namespace {
+
+using namespace pixelzero;
+using namespace infinity;
+using namespace infinity::ui;
+
+Widget build_nav_item(IconData icon, const std::string& label, bool active,
+                      std::function<void()> on_tap, bool vertical_rail) {
+    Color fg = active ? kAccent : kMuted;
+    Widget item = GestureDetector(
+        GestureCallbacks{.on_tap = std::move(on_tap)},
+        Container({
+            .height = vertical_rail ? 58.0f : 54.0f,
+            .padding = EdgeInsets::symmetric(4.0f, 4.0f),
+            .corner_radius = 12.0f,
+            .color = (vertical_rail && active) ? kAccent.with_alpha(22) : Color{0, 0, 0, 0},
+            .children = {
+                Center(Column({
+                    .gap = 3.0f,
+                    .cross_axis = CrossAxisAlignment::Center,
+                    .children = {
+                        Icon(icon, {.size = 20.0f, .color = fg}),
+                        Text(label, {
+                            .font_size = 10.5f,
+                            .weight = active ? FontWeight::Bold : FontWeight::Medium,
+                            .color = fg
+                        })
+                    }
+                }))
+            }
+        })
+    );
+    item.jelly_press = true;
+    return item;
+}
+
+Widget build_main_shell(InfinityStore& store) {
+    const auto mq = MediaQuery::of();
+    bool use_rail = mq.is_tablet() || mq.is_desktop() || mq.is_landscape();
+
+    Widget active_page;
+    switch (store.active_tab()) {
+        case NavTab::Receive:  active_page = build_receive_screen(store); break;
+        case NavTab::Send:     active_page = build_send_screen(store); break;
+        case NavTab::History:  active_page = build_history_screen(store); break;
+        case NavTab::Devices:  active_page = build_devices_screen(store); break;
+        case NavTab::Settings: active_page = build_settings_screen(store); break;
+    }
+
+    auto make_tabs = [&](bool rail) -> std::vector<Widget> {
+        auto tab = [&](IconData ic, const char* lbl, NavTab t) {
+            Widget w = build_nav_item(ic, lbl, store.active_tab() == t, [&store, t]() {
+                store.set_active_tab(t);
+            }, rail);
+            return rail ? std::move(w) : FlexItem(std::move(w));
+        };
+        return {
+            tab(Icons.download, "Receive",  NavTab::Receive),
+            tab(Icons.send,     "Send",     NavTab::Send),
+            tab(Icons.clock,    "History",  NavTab::History),
+            tab(Icons.users,    "Devices",  NavTab::Devices),
+            tab(Icons.settings, "Settings", NavTab::Settings)
+        };
+    };
+
+    Widget shell;
+    if (use_rail) {
+        std::vector<Widget> rail_items;
+        rail_items.push_back(Padding({
+            .padding = EdgeInsets{.top = 12.0f, .bottom = 14.0f},
+            .children = { Center(build_logo_badge(store.logo_path(), 38.0f, 11.0f)) }
+        }));
+        for (auto& t : make_tabs(true)) rail_items.push_back(std::move(t));
+
+        shell = SafeArea(Row({
+            .cross_axis = CrossAxisAlignment::Stretch,
+            .children = {
+                Container({
+                    .width = 84.0f,
+                    .padding = EdgeInsets::symmetric(8.0f, 10.0f),
+                    .border_width = 1.0f,
+                    .color = kSurface,
+                    .border_color = kBorder,
+                    .children = {
+                        Column({
+                            .gap = 6.0f,
+                            .cross_axis = CrossAxisAlignment::Stretch,
+                            .children = std::move(rail_items)
+                        })
+                    }
+                }),
+                FlexItem(Container({
+                    .color = kBg,
+                    .children = { std::move(active_page) }
+                }))
+            }
+        }));
+    } else {
+        shell = SafeArea(Column({
+            .cross_axis = CrossAxisAlignment::Stretch,
+            .children = {
+                FlexItem(Container({
+                    .color = kBg,
+                    .children = { std::move(active_page) }
+                })),
+                Container({
+                    .padding = EdgeInsets::symmetric(6.0f, 6.0f),
+                    .border_width = 1.0f,
+                    .color = kSurface,
+                    .border_color = kBorder,
+                    .children = {
+                        Row({
+                            .cross_axis = CrossAxisAlignment::Center,
+                            .children = make_tabs(false)
+                        })
+                    }
+                })
+            }
+        }));
+    }
+
+    if (store.has_pending_offer()) {
+        return Stack({
+            std::move(shell),
+            build_incoming_offer_overlay(store)
+        }, "infinity_root_stack");
+    }
+    return shell;
+}
+
+ExpressiveApp create_infinity_app() {
+    FrameProfiler::instance().set_enabled(false);
+    GlassSystemConfig::set_auto_adaptive(false);
+    GlassSystemConfig::set_enabled(false);
+
+    auto& store = Provider<InfinityStore>::of();
+    store.add_listener([]() {
+        Navigator::request_rebuild();
+    });
+
+    std::string initial = store.is_profile_configured() ? "/" : "/onboarding";
+
+    return ExpressiveApp{
+        .title = "Infinity",
+        .theme = ExpressiveTheme::dark(),
+        .system_chrome = SystemChromeConfig{
+            .ui_mode = SystemUiMode::ImmersiveSticky,
+            .overlay_style = SystemUiOverlayStyle::light()
+        },
+        .window = DesktopWindowOptions{
+            .width = 1120,
+            .height = 740,
+            .min_width = 420,
+            .min_height = 600,
+            .max_width = 0,
+            .max_height = 0,
+            .fullscreen = false,
+            .resizable = true,
+            .title_bar = TitleBarStyle::CustomDefault,
+            .title_bar_title = "Infinity",
+            .title_bar_icon_path = store.logo_path(),
+            .minimize_to_tray_on_close = false,
+            .enable_system_tray = true,
+            .tray_tooltip = "Infinity File Share",
+            .tray_menu = {
+                TrayMenuItem{.id = "open",     .label = "Open Infinity", .on_click = []() { platform::SystemTray::trigger_activate(); }},
+                TrayMenuItem{.id = "sep1",     .is_separator = true},
+                TrayMenuItem{.id = "receive",  .label = "Receive",       .on_click = []() {
+                    platform::SystemTray::trigger_activate();
+                    Provider<InfinityStore>::of().set_active_tab(NavTab::Receive);
+                }},
+                TrayMenuItem{.id = "send",     .label = "Send",          .on_click = []() {
+                    platform::SystemTray::trigger_activate();
+                    Provider<InfinityStore>::of().set_active_tab(NavTab::Send);
+                }},
+                TrayMenuItem{.id = "devices",  .label = "Devices & Groups", .on_click = []() {
+                    platform::SystemTray::trigger_activate();
+                    Provider<InfinityStore>::of().set_active_tab(NavTab::Devices);
+                }},
+                TrayMenuItem{.id = "sep2",     .is_separator = true},
+                TrayMenuItem{.id = "quit",     .label = "Quit Infinity", .on_click = []() {
+                    platform::SystemTray::hide();
+                    std::exit(0);
+                }}
+            }
+        },
+        .initial_route = initial,
+        .routes = {
+            {"/onboarding", [](const RouteArgs&) { return build_onboarding_screen(Provider<InfinityStore>::of()); }},
+            {"/",           [](const RouteArgs&) { return build_main_shell(Provider<InfinityStore>::of()); }},
+            {"/transfer",   [](const RouteArgs&) { return build_transfer_screen(Provider<InfinityStore>::of()); }}
+        },
+        .builder = [](Widget active_screen) {
+            return Scaffold({
+                .body = std::move(active_screen),
+                .background_color = kBg
+            });
+        }
+    };
+}
+
+} // namespace
+
+PIXELZERO_RUN_APP(create_infinity_app)

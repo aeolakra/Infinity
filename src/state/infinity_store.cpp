@@ -244,7 +244,7 @@ bool InfinityStore::handle_transfer_back_press() {
     back_warn_count_ = 1;
     last_back_warn_ = now;
     pixelzero::showToast("Backing out will disrupt the transfer. Press back again to cancel.",
-                         pixelzero::Icons.alert, pixelzero::Color::from_rgb(0xFF9F0A));
+                         pixelzero::Icons.alert_triangle, pixelzero::Color::from_rgb(0xFF9F0A));
     return true;
 }
 
