@@ -98,8 +98,8 @@ inline Widget build_page_header(const std::string& title, const std::string& sub
         .gap = 3.0f,
         .cross_axis = CrossAxisAlignment::Start,
         .children = {
-            Text(title, {.font_size = 24.0f, .weight = FontWeight::Bold, .color = kText}),
-            Text(subtitle, {.font_size = 13.0f, .color = kMuted})
+            Text(title, {.font_size = 25.0f, .weight = FontWeight::Bold, .color = kText}),
+            Text(subtitle, {.font_size = 14.0f, .color = kMuted})
         }
     })));
     if (trailing.has_value()) {

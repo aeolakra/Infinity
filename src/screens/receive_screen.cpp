@@ -72,8 +72,9 @@ Widget build_receive_screen(InfinityStore& store) {
                     }),
                     Button({
                         .label = receiving ? "Stop Receiving" : "Start Receiving",
+                        .width = 240.0f,
                         .height = 48.0f,
-                        .corner_radius = 14.0f,
+                        .corner_radius = 24.0f,
                         .color = receiving ? kSurfaceHi : accent,
                         .text_color = receiving ? kText : kBg,
                         .on_tap = [&store, receiving]() {

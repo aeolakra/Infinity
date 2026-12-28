@@ -78,47 +78,49 @@ Widget build_settings_screen(InfinityStore& store) {
                 .children = {
                     build_page_header("Settings", "Identity, Downloads folder, and multi-stream performance"),
                     Container({
-                        .padding = EdgeInsets::all(20.0f),
-                        .corner_radius = 18.0f,
+                        .padding = EdgeInsets::all(24.0f),
+                        .corner_radius = 20.0f,
                         .border_width = 1.0f,
                         .color = kSurface,
                         .border_color = kBorder,
                         .children = {
                             Column({
-                                .gap = 14.0f,
-                                .cross_axis = CrossAxisAlignment::Stretch,
+                                .gap = 16.0f,
+                                .cross_axis = CrossAxisAlignment::Center,
                                 .children = {
-                                    Text("Discoverable Profile", {.font_size = 15.0f, .weight = FontWeight::Bold, .color = kText}),
+                                    Text("Discoverable Profile", {.font_size = 16.0f, .weight = FontWeight::Bold, .color = kText}),
+                                    build_avatar(g_settings_color, 76.0f),
                                     Row({
-                                        .gap = 14.0f,
+                                        .gap = 12.0f,
+                                        .main_axis = MainAxisAlignment::Center,
                                         .cross_axis = CrossAxisAlignment::Center,
+                                        .children = std::move(swatches)
+                                    }),
+                                    Column({
+                                        .gap = 8.0f,
+                                        .cross_axis = CrossAxisAlignment::Stretch,
                                         .children = {
-                                            build_avatar(g_settings_color, 56.0f),
-                                            FlexItem(TextField({
+                                            Text("Discoverable Name", {.font_size = 13.0f, .weight = FontWeight::SemiBold, .color = kMuted}),
+                                            TextField({
                                                 .key = "settings_name_input",
                                                 .text = g_settings_name,
                                                 .placeholder = "Your LAN name",
                                                 .leading_icon = Icons.user,
                                                 .on_changed = [](const std::string& v) { g_settings_name = v; }
-                                            })),
-                                            Button({
-                                                .label = "Save",
-                                                .width = 76.0f,
-                                                .height = 44.0f,
-                                                .corner_radius = 12.0f,
-                                                .color = kAccent,
-                                                .text_color = kBg,
-                                                .on_tap = [&store]() {
-                                                    store.save_profile(g_settings_name, g_settings_color);
-                                                    showToast("Profile updated", Icons.check_circle, kSuccess);
-                                                }
                                             })
                                         }
                                     }),
-                                    Row({
-                                        .gap = 10.0f,
-                                        .cross_axis = CrossAxisAlignment::Center,
-                                        .children = std::move(swatches)
+                                    Button({
+                                        .label = "Save Profile",
+                                        .width = 240.0f,
+                                        .height = 46.0f,
+                                        .corner_radius = 23.0f,
+                                        .color = Color::from_rgb(g_settings_color),
+                                        .text_color = kBg,
+                                        .on_tap = [&store]() {
+                                            store.save_profile(g_settings_name, g_settings_color);
+                                            showToast("Profile updated", Icons.check_circle, kSuccess);
+                                        }
                                     })
                                 }
                             })
