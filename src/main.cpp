@@ -226,12 +226,12 @@ ExpressiveApp create_infinity_app() {
             .overlay_style = SystemUiOverlayStyle::light()
         },
         .window = DesktopWindowOptions{
-            .width = 960,
-            .height = 680,
-            .min_width = 960,
-            .min_height = 680,
-            .max_width = 960,
-            .max_height = 680,
+            .width = 1280,
+            .height = 720,
+            .min_width = 1280,
+            .min_height = 720,
+            .max_width = 1280,
+            .max_height = 720,
             .fullscreen = false,
             .resizable = false,
             .title_bar = TitleBarStyle::CustomDefault,

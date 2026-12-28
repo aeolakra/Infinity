@@ -160,5 +160,64 @@ cat > "$APP/Contents/Info.plist" << 'EOF'
 EOF
 
 codesign --force --deep --sign - "$APP" || true
+
+# Build & embed native macOS Share Sheet Extension (InfinityShareExtension.appex)
+if [ -f "$ROOT/macos/InfinityShareExtension.mm" ]; then
+  echo "=== Building macOS Share Extension (.appex) ==="
+  EXT_DIR="$APP/Contents/PlugIns/InfinityShareExtension.appex"
+  rm -rf "$EXT_DIR"
+  mkdir -p "$EXT_DIR/Contents/MacOS"
+  "$CLANG" -arch arm64 -isysroot "$SDK" -mmacosx-version-min=13.0 \
+    -O2 -fobjc-arc -fapplication-extension \
+    -e _NSExtensionMain \
+    "$ROOT/macos/InfinityShareExtension.mm" \
+    -framework Cocoa -framework UniformTypeIdentifiers -framework Foundation \
+    -o "$EXT_DIR/Contents/MacOS/InfinityShareExtension"
+
+  cat > "$EXT_DIR/Contents/Info.plist" << 'EXTEOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundleDisplayName</key><string>Infinity</string>
+  <key>CFBundleExecutable</key><string>InfinityShareExtension</string>
+  <key>CFBundleIdentifier</key><string>com.pixelzero.infinity.share</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>Infinity</string>
+  <key>CFBundlePackageType</key><string>XPC!</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <key>NSExtensionActivationRule</key>
+      <dict>
+        <key>NSExtensionActivationSupportsFileWithMaxCount</key><integer>100</integer>
+        <key>NSExtensionActivationSupportsImageWithMaxCount</key><integer>100</integer>
+        <key>NSExtensionActivationSupportsMovieWithMaxCount</key><integer>100</integer>
+        <key>NSExtensionActivationSupportsAttachmentsWithMaxCount</key><integer>100</integer>
+      </dict>
+    </dict>
+    <key>NSExtensionPointIdentifier</key><string>com.apple.share-services</string>
+    <key>NSExtensionPrincipalClass</key><string>InfinityShareViewController</string>
+  </dict>
+</dict>
+</plist>
+EXTEOF
+
+  cat > "$BUILD/share_ent.plist" << 'ENTEOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>com.apple.security.app-sandbox</key><true/>
+</dict></plist>
+ENTEOF
+  codesign --force --sign - --entitlements "$BUILD/share_ent.plist" "$EXT_DIR" || true
+  codesign --force --sign - "$APP" || true
+fi
+
 rm -rf "$BUILD"
 echo "MACOS_BUILD_OK: $APP"
