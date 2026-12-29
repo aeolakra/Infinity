@@ -32,6 +32,12 @@ std::string InfinityStore::generate_uuid_v4() {
 
 InfinityStore::InfinityStore() {
     pixelzero::native::FileSystem::set_app_name("Infinity");
+    // Resolve the default path before Preferences acquires the native module
+    // mutex. Desktop app_data_dir() also needs that mutex to read the app name.
+    const auto prefs = fs::path(pixelzero::native::FileSystem::app_data_dir()) / "prefs";
+    std::error_code dir_error;
+    fs::create_directories(prefs, dir_error);
+    pixelzero::native::Preferences::configure_path((prefs / "preferences.tsv").generic_string());
     init_logo_file();
 
     auto dev = pixelzero::native::DeviceInfo::get();
@@ -64,12 +70,10 @@ InfinityStore::InfinityStore() {
             std::error_code ec;
             fs::path p(d);
             if (!fs::exists(p, ec) && !fs::create_directories(p, ec)) return false;
-            fs::path probe = p / ".infinity_write_probe";
-            std::ofstream ofs(probe, std::ios::binary | std::ios::trunc);
-            if (!ofs.is_open()) return false;
-            ofs.close();
-            fs::remove(probe, ec);
-            return true;
+            // Use an exclusive, automatically discarded file. A fixed probe
+            // name could truncate an existing file in the selected directory.
+            net::AtomicPartFile probe;
+            return probe.open(p / ".infinity_write_probe");
         };
         if (!is_writable_dir(save_dir_)) {
             save_dir_ = pixelzero::native::FileSystem::downloads_dir();
