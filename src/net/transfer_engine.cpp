@@ -4,9 +4,14 @@
 
 #include <algorithm>
 #include <ctime>
+#include <charconv>
+#include <unordered_set>
 #include <filesystem>
 #include <fstream>
 #include <random>
+#ifndef _WIN32
+#include <poll.h>
+#endif
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -14,6 +19,12 @@ namespace fs = std::filesystem;
 namespace infinity::net {
 
 namespace {
+bool read_size(const std::string& value, uint64_t& result) {
+    const auto end = value.data() + value.size();
+    const auto parsed = std::from_chars(value.data(), end, result);
+    return parsed.ec == std::errc{} && parsed.ptr == end;
+}
+
 void interrupt_socket(SocketHandle fd) {
     if (fd == kInvalidSocket) return;
 #ifdef _WIN32
@@ -248,17 +259,21 @@ void TransferEngine::handle_offer_connection(UniqueSocket& sock, const Frame& fi
     } catch (...) {}
     ctx->offer.is_group_transfer = (first_frame.fields.count("is_group") && first_frame.fields.at("is_group") == "1");
 
-    int count = 0;
-    try { if (first_frame.fields.count("file_count")) count = std::stoi(first_frame.fields.at("file_count")); } catch (...) {}
-    for (int i = 0; i < count; ++i) {
+    const auto& fields = first_frame.fields;
+    uint64_t count = 0;
+    if (ctx->offer.offer_id.empty() || !fields.contains("file_count") ||
+        !read_size(fields.at("file_count"), count) || !count || count > fields.size() / 3) return;
+    std::unordered_set<std::string> ids;
+    for (uint64_t i = 0; i < count; ++i) {
+        const auto key = std::to_string(i);
+        if (!fields.contains("fid_" + key) || !fields.contains("fname_" + key) ||
+            !fields.contains("fsize_" + key)) return;
         TransferFileItem item{};
-        std::string idx = std::to_string(i);
-        item.file_id = first_frame.fields.count("fid_" + idx) ? first_frame.fields.at("fid_" + idx) : idx;
-        item.name = first_frame.fields.count("fname_" + idx) ? first_frame.fields.at("fname_" + idx) : ("file_" + idx);
-        try {
-            if (first_frame.fields.count("fsize_" + idx))
-                item.size_bytes = std::stoull(first_frame.fields.at("fsize_" + idx));
-        } catch (...) {}
+        item.file_id = fields.at("fid_" + key);
+        item.name = fields.at("fname_" + key);
+        if (item.file_id.empty() || item.name.empty() || !ids.insert(item.file_id).second ||
+            !read_size(fields.at("fsize_" + key), item.size_bytes) ||
+            item.size_bytes > UINT64_MAX - ctx->offer.total_bytes) return;
         ctx->offer.total_bytes += item.size_bytes;
         ctx->offer.files.push_back(std::move(item));
     }
@@ -288,7 +303,13 @@ void TransferEngine::handle_offer_connection(UniqueSocket& sock, const Frame& fi
     } else {
         Callbacks cbs_copy;
         {
-            std::lock_guard<std::mutex> lk(mu_);
+            std::unique_lock lk(mu_);
+            if (!pending_offers_.empty() || session_.state == TransferState::Active ||
+                session_.state == TransferState::WaitingAccept) {
+                lk.unlock();
+                (void)send_frame(sock.get(), {"DECLINE", {{"reason", "Receiver busy"}}});
+                return;
+            }
             pending_offers_[ctx->offer.offer_id] = ctx;
             cbs_copy = cbs_;
         }
@@ -327,7 +348,13 @@ void TransferEngine::handle_offer_connection(UniqueSocket& sock, const Frame& fi
     int max_streams = 3;
     Callbacks cbs_copy;
     {
-        std::lock_guard<std::mutex> lk(mu_);
+        std::unique_lock lk(mu_);
+        if (!receiving_.load() || !pending_offers_.empty() || session_.state == TransferState::Active ||
+            session_.state == TransferState::WaitingAccept) {
+            lk.unlock();
+            (void)send_frame(sock.get(), {"DECLINE", {{"reason", "Receiver busy"}}});
+            return;
+        }
         rx->save_dir = save_dir_;
         max_streams = parallel_streams_;
         cancel_flag_.store(false);
@@ -351,7 +378,17 @@ void TransferEngine::handle_offer_connection(UniqueSocket& sock, const Frame& fi
     acc.type = "ACCEPT";
     acc.fields["session_id"] = ctx->offer.offer_id;
     acc.fields["max_streams"] = std::to_string(max_streams);
-    if (!send_frame(sock.get(), acc)) return;
+    if (!send_frame(sock.get(), acc)) {
+        {
+            std::lock_guard lk(mu_);
+            if (active_rx_ != rx) return;
+            rx->cancelled.store(true);
+            session_.state = TransferState::Failed;
+            session_.status_message = "Sender disconnected";
+        }
+        notify_ui();
+        return;
+    }
 
     if (!trusted_auto && cbs_copy.on_enter_transfer_screen) {
         cbs_copy.on_enter_transfer_screen();
@@ -360,15 +397,36 @@ void TransferEngine::handle_offer_connection(UniqueSocket& sock, const Frame& fi
     }
     notify_ui();
 
-    // Monitor control socket for CANCEL or SESSION_DONE
+    // Large files can keep the data sockets busy while the control socket
+    // stays quiet. Only time out when the entire session has stopped moving.
+    auto last_activity = std::chrono::steady_clock::now();
+    uint64_t previous_bytes = 0;
     while (!rx->cancelled.load() && !cancel_flag_.load() && receiving_.load()) {
+        {
+            std::lock_guard lk(mu_);
+            if (active_rx_ != rx || session_.state != TransferState::Active) return;
+            if (previous_bytes != session_.transferred_bytes) {
+                previous_bytes = session_.transferred_bytes;
+                last_activity = std::chrono::steady_clock::now();
+            }
+        }
+        if (std::chrono::steady_clock::now() - last_activity > std::chrono::seconds(45)) break;
+#ifdef _WIN32
+        WSAPOLLFD descriptor{sock.get(), POLLRDNORM, 0};
+        const int ready = WSAPoll(&descriptor, 1, 500);
+#else
+        pollfd descriptor{sock.get(), POLLIN, 0};
+        const int ready = ::poll(&descriptor, 1, 500);
+#endif
+        if (ready == 0) continue;
+        if (ready < 0) break;
         Frame ctrl{};
         if (!recv_frame(sock.get(), ctrl, &cancel_flag_)) break;
         if (ctrl.type == "CANCEL") {
             rx->cancelled.store(true);
-            cancel_flag_.store(true);
             {
                 std::lock_guard<std::mutex> lk(mu_);
+                if (active_rx_ != rx || session_.state != TransferState::Active) return;
                 session_.state = TransferState::Cancelled;
                 session_.status_message = "Cancelled by sender";
             }
@@ -382,7 +440,19 @@ void TransferEngine::handle_offer_connection(UniqueSocket& sock, const Frame& fi
         }
     }
 
-    if (cancel_flag_.load() && !rx->cancelled.load()) {
+    bool failed = false;
+    {
+        std::lock_guard lk(mu_);
+        if (active_rx_ != rx) return;
+        if (session_.state == TransferState::Active) {
+            rx->cancelled.store(true);
+            session_.state = TransferState::Failed;
+            session_.status_message = "Transfer ended before all files arrived";
+            failed = true;
+        }
+    }
+    if (failed) notify_ui();
+    if (cancel_flag_.load()) {
         Frame c{.type = "CANCEL"};
         c.fields["session_id"] = rx->session_id;
         (void)send_frame(sock.get(), c);
@@ -400,7 +470,7 @@ void TransferEngine::handle_data_connection(UniqueSocket& sock, const Frame& fir
     if (!rx) return;
 
     std::vector<uint8_t> buf(kChunkSize);
-    auto t0 = std::chrono::steady_clock::now();
+    const auto t0 = rx->started;
 
     while (!rx->cancelled.load() && !cancel_flag_.load()) {
         Frame hdr{};
@@ -411,7 +481,19 @@ void TransferEngine::handle_data_connection(UniqueSocket& sock, const Frame& fir
         std::string fid = hdr.fields.count("file_id") ? hdr.fields.at("file_id") : "";
         std::string fname = hdr.fields.count("name") ? hdr.fields.at("name") : "file";
         uint64_t fsize = 0;
-        try { if (hdr.fields.count("size")) fsize = std::stoull(hdr.fields.at("size")); } catch (...) {}
+        // Claim exactly one file from the accepted offer before opening a writer.
+        size_t index;
+        {
+            std::lock_guard lk(mu_);
+            if (active_rx_ != rx || session_.state != TransferState::Active) return;
+            auto it = rx->file_index_by_id.find(fid);
+            if (it == rx->file_index_by_id.end() || !hdr.fields.contains("name") ||
+                !hdr.fields.contains("size") || !read_size(hdr.fields.at("size"), fsize)) return;
+            index = it->second;
+            auto& file = session_.files[index];
+            if (file.status != "Queued" || file.name != fname || file.size_bytes != fsize) return;
+            file.status = "Transferring";
+        }
 
         // The writer chooses the final suffix at commit. Keep fallback folders
         // local to this stream, since other workers share the receive session.
@@ -424,10 +506,8 @@ void TransferEngine::handle_data_connection(UniqueSocket& sock, const Frame& fir
         if (!writer.is_open()) {
             {
                 std::lock_guard<std::mutex> lk(mu_);
-                auto it = rx->file_index_by_id.find(fid);
-                if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
-                    session_.files[it->second].status = "Failed";
-                }
+                if (active_rx_ != rx) return;
+                session_.files[index].status = "Failed";
                 if (session_.state == TransferState::Active) {
                     session_.state = TransferState::Failed;
                     session_.status_message = "Could not create the destination file";
@@ -438,14 +518,7 @@ void TransferEngine::handle_data_connection(UniqueSocket& sock, const Frame& fir
             break;
         }
 
-        {
-            std::lock_guard<std::mutex> lk(mu_);
-            auto it = rx->file_index_by_id.find(fid);
-            if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
-                session_.files[it->second].status = "Transferring";
-            }
-        }
-        notify_ui();
+        notify_progress();
 
         uint64_t got_file = 0;
         bool ok = true;
@@ -460,64 +533,58 @@ void TransferEngine::handle_data_connection(UniqueSocket& sock, const Frame& fir
             auto now = std::chrono::steady_clock::now();
             {
                 std::lock_guard<std::mutex> lk(mu_);
+                if (active_rx_ != rx) return;
                 session_.transferred_bytes += want;
-                auto it = rx->file_index_by_id.find(fid);
-                if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
-                    session_.files[it->second].transferred_bytes = got_file;
-                }
+                session_.files[index].transferred_bytes = got_file;
                 double sec = std::chrono::duration<double>(now - t0).count();
                 if (sec > 0.05) session_.speed_bps = static_cast<double>(session_.transferred_bytes) / sec;
             }
             if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_ui).count() >= 100) {
                 last_ui = now;
-                notify_ui();
+                notify_progress();
             }
         }
 
-        if (ok && !rx->cancelled.load() && !cancel_flag_.load() && writer.commit()) {
-            const auto& dest = writer.final_path();
-            Frame ack{.type = "FILE_DONE"};
-            ack.fields["file_id"] = fid;
-            (void)send_frame(sock.get(), ack);
-            {
-                std::lock_guard<std::mutex> lk(mu_);
-                auto it = rx->file_index_by_id.find(fid);
-                if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
-                    session_.files[it->second].status = "Done";
-                    session_.files[it->second].transferred_bytes = fsize;
-                    session_.files[it->second].name = dest.filename().string();
-                    session_.files[it->second].local_path = dest.generic_string();
+        // Flush and publish independently. Never hold the UI mutex across disk I/O.
+        const bool cancelled = rx->cancelled.load() || cancel_flag_.load();
+        const bool saved = ok && !cancelled && writer.commit();
+        bool finished = false;
+        {
+            std::lock_guard lk(mu_);
+            if (active_rx_ != rx) return;
+            auto& file = session_.files[index];
+            if (saved) {
+                const auto& dest = writer.final_path();
+                file.status = "Done";
+                file.name = dest.filename().string();
+                file.local_path = dest.generic_string();
+                finished = rx->remaining_files.fetch_sub(1) == 1;
+                if (finished && session_.state == TransferState::Active) {
+                    session_.state = TransferState::Completed;
+                    session_.status_message = pixelzero::compile_time_platform() == pixelzero::TargetPlatform::IOS
+                        ? "Saved to Files App (On My iPhone / Infinity)"
+                        : "Saved to " + dest.parent_path().generic_string();
                 }
-            }
-            record_history(dest.filename().string(), fsize, rx->sender.name, "Received", "Completed", dest.generic_string());
-            if (rx->remaining_files.fetch_sub(1) == 1) {
-                std::lock_guard<std::mutex> lk(mu_);
-                session_.state = TransferState::Completed;
-                if (pixelzero::compile_time_platform() == pixelzero::TargetPlatform::IOS) {
-                    session_.status_message = "Saved to Files App (On My iPhone / Infinity)";
-                } else {
-                    session_.status_message = "Saved to " + dest.parent_path().generic_string();
-                }
-            }
-            notify_ui();
-        } else {
-            writer.abort();
-            std::string st = (rx->cancelled.load() || cancel_flag_.load()) ? "Cancelled" : "Failed";
-            {
-                std::lock_guard<std::mutex> lk(mu_);
-                auto it = rx->file_index_by_id.find(fid);
-                if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
-                    session_.files[it->second].status = st;
-                }
+            } else {
+                file.status = cancelled ? "Cancelled" : "Failed";
                 if (session_.state == TransferState::Active) {
-                    session_.state = (st == "Cancelled") ? TransferState::Cancelled : TransferState::Failed;
-                    session_.status_message = (st == "Cancelled") ? "Transfer cancelled" : "Transfer failed";
+                    session_.state = cancelled ? TransferState::Cancelled : TransferState::Failed;
+                    session_.status_message = cancelled ? "Transfer cancelled" : "Transfer failed";
                 }
             }
-            record_history(fname, fsize, rx->sender.name, "Received", st, "");
+        }
+        if (!saved) {
+            writer.abort();
+            record_history(fname, fsize, rx->sender.name, "Received", cancelled ? "Cancelled" : "Failed", "");
             notify_ui();
             break;
         }
+        const auto& dest = writer.final_path();
+        const bool acknowledged = send_frame(sock.get(), {"FILE_DONE", {{"file_id", fid}}});
+        record_history(dest.filename().string(), fsize, rx->sender.name, "Received", "Completed", dest.generic_string());
+        if (finished) notify_ui();
+        else notify_progress();
+        if (!acknowledged) break;
     }
 }
 
@@ -538,8 +605,8 @@ void TransferEngine::respond_to_offer(const std::string& offer_id, bool accept) 
 
 void TransferEngine::send_files_to_peer(const PeerInfo& peer, const std::vector<std::string>& file_paths) {
     if (file_paths.empty()) return;
+    if (has_active_transfer()) return;
     if (send_thread_.joinable()) {
-        cancel_active_transfer();
         send_thread_.join();
     }
 
@@ -550,6 +617,7 @@ void TransferEngine::send_files_to_peer(const PeerInfo& peer, const std::vector<
         fs::path p(file_paths[i]);
         if (!fs::is_regular_file(p, ec)) continue;
         uint64_t sz = fs::file_size(p, ec);
+        if (ec) continue;
         TransferFileItem item{};
         item.file_id = std::to_string(i);
         item.name = p.filename().string();
@@ -563,6 +631,8 @@ void TransferEngine::send_files_to_peer(const PeerInfo& peer, const std::vector<
     Callbacks cbs_copy;
     {
         std::lock_guard<std::mutex> lk(mu_);
+        if (session_.state == TransferState::Active || session_.state == TransferState::WaitingAccept) return;
+        active_rx_.reset();
         cancel_flag_.store(false);
         session_ = TransferSessionSnapshot{};
         session_.session_id = random_id();
@@ -689,7 +759,7 @@ bool TransferEngine::transfer_batch_to_single_peer(const PeerInfo& target,
                     std::lock_guard<std::mutex> lk(mu_);
                     if (idx < session_.files.size()) session_.files[idx].status = "Transferring";
                 }
-                notify_ui();
+                notify_progress();
 
                 Frame fhdr{.type = "FILE_HDR"};
                 fhdr.fields["file_id"] = f.file_id;
@@ -725,13 +795,14 @@ bool TransferEngine::transfer_batch_to_single_peer(const PeerInfo& target,
                     }
                     if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_ui).count() >= 100) {
                         last_ui = now;
-                        notify_ui();
+                        notify_progress();
                     }
                 }
 
                 if (!ok) { any_error.store(true); break; }
                 Frame ack{};
-                if (!recv_frame(data_sock.get(), ack, &cancel_flag_) || ack.type != "FILE_DONE") {
+                if (!recv_frame(data_sock.get(), ack, &cancel_flag_) || ack.type != "FILE_DONE" ||
+                    !ack.fields.contains("file_id") || ack.fields.at("file_id") != f.file_id) {
                     any_error.store(true);
                     break;
                 }
@@ -743,7 +814,7 @@ bool TransferEngine::transfer_batch_to_single_peer(const PeerInfo& target,
                     }
                 }
                 record_history(f.name, f.size_bytes, target.name, "Sent", "Completed", f.local_path);
-                notify_ui();
+                notify_progress();
             }
 
             Frame endf{.type = "DATA_END"};
@@ -1212,8 +1283,8 @@ void TransferEngine::send_files_to_group(const std::vector<std::string>& file_pa
         return;
     }
 
+    if (has_active_transfer()) return;
     if (send_thread_.joinable()) {
-        cancel_active_transfer();
         send_thread_.join();
     }
 
@@ -1224,6 +1295,7 @@ void TransferEngine::send_files_to_group(const std::vector<std::string>& file_pa
         fs::path p(file_paths[i]);
         if (!fs::is_regular_file(p, ec)) continue;
         uint64_t sz = fs::file_size(p, ec);
+        if (ec) continue;
         TransferFileItem item{};
         item.file_id = std::to_string(i);
         item.name = p.filename().string();
@@ -1237,6 +1309,8 @@ void TransferEngine::send_files_to_group(const std::vector<std::string>& file_pa
     Callbacks cbs_copy;
     {
         std::lock_guard<std::mutex> lk(mu_);
+        if (session_.state == TransferState::Active || session_.state == TransferState::WaitingAccept) return;
+        active_rx_.reset();
         cancel_flag_.store(false);
         session_ = TransferSessionSnapshot{};
         session_.session_id = random_id();
@@ -1272,6 +1346,18 @@ GroupRoomSnapshot TransferEngine::group_snapshot() const {
 bool TransferEngine::has_active_transfer() const {
     std::lock_guard<std::mutex> lk(mu_);
     return session_.state == TransferState::Active || session_.state == TransferState::WaitingAccept;
+}
+
+void TransferEngine::notify_progress() {
+    std::function<void()> fn;
+    {
+        std::lock_guard lk(mu_);
+        const auto now = std::chrono::steady_clock::now();
+        if (now < next_progress_) return;
+        next_progress_ = now + std::chrono::milliseconds(100);
+        fn = cbs_.on_state_changed;
+    }
+    if (fn) fn();
 }
 
 void TransferEngine::notify_ui() {

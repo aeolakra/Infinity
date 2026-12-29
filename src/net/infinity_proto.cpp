@@ -62,6 +62,9 @@ void set_socket_nodelay(SocketHandle s) {
     if (s == kInvalidSocket) return;
     int one = 1;
     ::setsockopt(s, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&one), sizeof(one));
+#if defined(SO_NOSIGPIPE)
+    ::setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, reinterpret_cast<const char*>(&one), sizeof(one));
+#endif
     int buf_sz = 512 * 1024;
     ::setsockopt(s, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&buf_sz), sizeof(buf_sz));
     ::setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&buf_sz), sizeof(buf_sz));
@@ -211,7 +214,12 @@ bool send_all(SocketHandle s, const void* data, size_t len, const std::atomic<bo
     while (sent < len) {
         if (cancel_flag && cancel_flag->load()) return false;
         int chunk = static_cast<int>(std::min<size_t>(len - sent, 256 * 1024));
-        int n = ::send(s, reinterpret_cast<const char*>(p + sent), chunk, 0);
+#if defined(MSG_NOSIGNAL)
+        constexpr int flags = MSG_NOSIGNAL;
+#else
+        constexpr int flags = 0;
+#endif
+        int n = ::send(s, reinterpret_cast<const char*>(p + sent), chunk, flags);
         if (n <= 0) return false;
         sent += static_cast<size_t>(n);
     }
@@ -265,14 +273,16 @@ std::string unescape_val(const std::string& in) {
 
 bool send_frame(SocketHandle s, const Frame& frame, const std::atomic<bool>* cancel_flag) {
     std::ostringstream os;
+    os.write("\0\0\0\0", 4);
     os << frame.type << "\n";
     for (const auto& [k, v] : frame.fields) {
         os << k << "=" << escape_val(v) << "\n";
     }
-    std::string payload = os.str();
-    uint32_t len_be = htonl(static_cast<uint32_t>(payload.size()));
-    return send_all(s, &len_be, sizeof(len_be), cancel_flag) &&
-           send_all(s, payload.data(), payload.size(), cancel_flag);
+    auto payload = std::move(os).str();
+    if (payload.size() - 4 > 4 * 1024 * 1024) return false;
+    const auto len_be = htonl(static_cast<uint32_t>(payload.size() - 4));
+    std::memcpy(payload.data(), &len_be, sizeof(len_be));
+    return send_all(s, payload.data(), payload.size(), cancel_flag);
 }
 
 bool recv_frame(SocketHandle s, Frame& out_frame, const std::atomic<bool>* cancel_flag) {
