@@ -2,7 +2,6 @@
 #include "screens/ui_theme.hpp"
 
 #include <algorithm>
-#include <cstdio>
 
 namespace infinity {
 
@@ -47,8 +46,9 @@ Widget build_transfer_screen(InfinityStore& store) {
         badge_text = "FAILED";
     }
 
-    char pct_buf[32];
-    std::snprintf(pct_buf, sizeof(pct_buf), "%.0f%%", progress * 100.0f);
+    // All bytes can arrive before the file has been saved or acknowledged.
+    const bool complete = snap.state == net::TransferState::Completed;
+    const int percent = complete ? 100 : std::min(99, static_cast<int>(progress * 100.0f));
 
     bool sending = (snap.direction != net::TransferDirection::Receiving);
     std::string left_name = sending ? store.user_name() : snap.peer.name;
@@ -56,12 +56,14 @@ Widget build_transfer_screen(InfinityStore& store) {
     std::string right_name = sending ? snap.peer.name : store.user_name();
     uint32_t right_color = sending ? snap.peer.avatar_color : store.avatar_color();
 
-    std::string first_saved_path = store.save_dir();
+    std::string first_saved_path;
+    size_t saved = 0;
     std::vector<Widget> file_cards;
     for (const auto& f : snap.files) {
         bool is_done = (f.status == "Done");
-        if (is_done && !f.local_path.empty() && first_saved_path == store.save_dir()) {
-            first_saved_path = f.local_path;
+        if (is_done && !f.local_path.empty()) {
+            if (first_saved_path.empty()) first_saved_path = f.local_path;
+            ++saved;
         }
         float fp = (f.size_bytes > 0)
             ? std::clamp(static_cast<float>(f.transferred_bytes) / static_cast<float>(f.size_bytes), 0.0f, 1.0f)
@@ -153,52 +155,60 @@ Widget build_transfer_screen(InfinityStore& store) {
         file_cards.push_back(std::move(card));
     }
 
-    Widget action_bar = is_active
-        ? Button({
-              .label = "Cancel Transfer",
-              .height = 48.0f,
-              .corner_radius = 24.0f,
-              .color = kDanger.with_alpha(36),
-              .text_color = kDanger,
-              .on_tap = [&store]() {
-                  showDialog({
-                      .title = "Cancel Transfer?",
-                      .message = "Stopping now will disrupt the active transfer, close connections cleanly, and remove incomplete files.",
-                      .cancel_label = "Keep Going",
-                      .confirm_label = "Cancel Transfer",
-                      .confirm_color = kDanger,
-                      .on_confirm = [&store]() {
-                          store.confirm_cancel_and_leave_transfer();
-                      }
-                  });
-              }
-          })
-        : Row({
-              .gap = 12.0f,
-              .children = {
-                  FlexItem(Button({
-                      .label = "Show in Folder",
-                      .height = 48.0f,
-                      .corner_radius = 24.0f,
-                      .color = kSurfaceHi,
-                      .text_color = kText,
-                      .on_tap = [first_saved_path]() {
-                          auto st = native::FileSystem::reveal_in_explorer(first_saved_path);
-                          if (!st.ok()) showToast("Could not open folder", Icons.alert_triangle, kWarning);
-                      }
-                  })),
-                  FlexItem(Button({
-                      .label = "Done",
-                      .height = 48.0f,
-                      .corner_radius = 24.0f,
-                      .color = accent,
-                      .text_color = on_acc,
-                      .on_tap = [&store]() {
-                          store.leave_transfer_view();
-                      }
-                  }))
-              }
-          });
+    std::vector<Widget> actions;
+    if (is_active) {
+        actions.push_back(FlexItem(Button({
+            .label = "Cancel Transfer",
+            .height = 48.0f,
+            .corner_radius = 24.0f,
+            .color = kDanger.with_alpha(36),
+            .text_color = kDanger,
+            .on_tap = [&store]() {
+                showDialog({
+                    .title = "Cancel Transfer?",
+                    .message = "Files already saved will stay on the device. Incomplete files will be removed.",
+                    .cancel_label = "Keep Going",
+                    .confirm_label = "Cancel Transfer",
+                    .confirm_color = kDanger,
+                    .on_confirm = [&store]() {
+                        store.confirm_cancel_and_leave_transfer();
+                    }
+                });
+            }
+        })));
+    } else {
+        if (!first_saved_path.empty()) {
+            actions.push_back(FlexItem(Button({
+                .label = "Show in Folder",
+                .height = 48.0f,
+                .corner_radius = 24.0f,
+                .color = kSurfaceHi,
+                .text_color = kText,
+                .on_tap = [first_saved_path]() {
+                    auto st = native::FileSystem::reveal_in_explorer(first_saved_path);
+                    if (!st.ok()) showToast("Could not open folder", Icons.alert_triangle, kWarning);
+                }
+            })));
+        }
+        actions.push_back(FlexItem(Button({
+            .label = "Done",
+            .height = 48.0f,
+            .corner_radius = 24.0f,
+            .color = accent,
+            .text_color = on_acc,
+            .on_tap = [&store]() {
+                store.leave_transfer_view();
+            }
+        })));
+    }
+
+    std::string summary = std::to_string(percent) + "%";
+    if (!sending && !snap.files.empty() && !is_active) {
+        summary = std::to_string(saved) + " of " + std::to_string(snap.files.size()) + " saved";
+    } else if (snap.state == net::TransferState::Active && snap.total_bytes > 0 &&
+               snap.transferred_bytes >= snap.total_bytes) {
+        summary = "Finishing";
+    }
 
     return SafeArea(
         Container({
@@ -291,7 +301,7 @@ Widget build_transfer_screen(InfinityStore& store) {
                                                         Row({
                                                             .main_axis = MainAxisAlignment::SpaceBetween,
                                                             .children = {
-                                                                Text(std::string(pct_buf) + "  |  " +
+                                                                Text(summary + "  |  " +
                                                                          net::format_bytes(snap.transferred_bytes) + " / " +
                                                                          net::format_bytes(snap.total_bytes),
                                                                      {.font_size = 13.0f, .weight = FontWeight::SemiBold, .color = kText}),
@@ -320,7 +330,7 @@ Widget build_transfer_screen(InfinityStore& store) {
                         })),
                         Padding({
                             .padding = EdgeInsets::all(20.0f),
-                            .children = { std::move(action_bar) }
+                            .children = { Row({.gap = 12.0f, .children = std::move(actions)}) }
                         })
                     }
                 })
