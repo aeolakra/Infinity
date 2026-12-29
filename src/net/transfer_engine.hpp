@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -166,16 +167,16 @@ private:
         std::string save_dir;
         std::atomic<bool> cancelled{false};
         std::atomic<int> remaining_files{0};
-        std::mutex mu;
+        const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
         std::unordered_map<std::string, size_t> file_index_by_id;
     };
 
     void accept_loop();
-    void handle_incoming_connection(UniqueSocket sock, std::string peer_ip);
-    void handle_offer_connection(UniqueSocket sock, const Frame& first_frame, const std::string& peer_ip);
-    void handle_data_connection(UniqueSocket sock, const Frame& first_frame);
-    void handle_group_join_connection(UniqueSocket sock, const Frame& first_frame, const std::string& peer_ip);
-    void handle_group_control_connection(UniqueSocket sock, const Frame& first_frame);
+    void handle_incoming_connection(UniqueSocket& sock, std::string peer_ip);
+    void handle_offer_connection(UniqueSocket& sock, const Frame& first_frame, const std::string& peer_ip);
+    void handle_data_connection(UniqueSocket& sock, const Frame& first_frame);
+    void handle_group_join_connection(UniqueSocket& sock, const Frame& first_frame, const std::string& peer_ip);
+    void handle_group_control_connection(UniqueSocket& sock, const Frame& first_frame);
 
     void send_files_worker(PeerInfo target, std::vector<TransferFileItem> files, bool is_group,
                            std::vector<PeerInfo> group_targets);
@@ -189,6 +190,8 @@ private:
     void publish_group_mdns();
     void broadcast_room_frame(const Frame& frame);
     void notify_ui();
+    void notify_progress();
+    std::chrono::steady_clock::time_point next_progress_{};
     void record_history(const std::string& filename, uint64_t size, const std::string& peer_name,
                         const std::string& direction, const std::string& status, const std::string& saved_path);
     static std::string current_timestamp_str();
@@ -210,6 +213,9 @@ private:
     std::atomic<uint16_t> listen_port_{53317};
     UniqueSocket server_sock_;
     std::thread accept_thread_;
+    std::future<void> join_worker_;
+    std::mutex join_mu_;
+    UniqueSocket join_socket_;
 
     // Discovery
     std::atomic<bool> browsing_{false};

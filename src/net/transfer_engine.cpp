@@ -14,6 +14,15 @@ namespace fs = std::filesystem;
 namespace infinity::net {
 
 namespace {
+void interrupt_socket(SocketHandle fd) {
+    if (fd == kInvalidSocket) return;
+#ifdef _WIN32
+    ::shutdown(fd, SD_BOTH);
+#else
+    ::shutdown(fd, SHUT_RDWR);
+#endif
+}
+
 constexpr const char* kServiceTypePeer  = "_infinity._tcp.local.";
 constexpr const char* kServiceTypeGroup = "_infinity-grp._tcp.local.";
 constexpr size_t kChunkSize = 128 * 1024; // 128 KB low-footprint streaming buffer (<= 512 KB total across 4 streams)
@@ -36,9 +45,9 @@ void TransferEngine::shutdown() {
         cbs_ = Callbacks{};
     }
     cancel_active_transfer();
-    leave_group();
     stop_discovery();
     stop_receiving();
+    leave_group();
     if (send_thread_.joinable()) send_thread_.join();
 }
 
@@ -97,8 +106,13 @@ void TransferEngine::stop_receiving() {
         svc_name = "inf_" + device_id_;
     }
     (void)pixelzero::native::Mdns::unpublish(svc_name);
-    server_sock_.reset();
     if (accept_thread_.joinable()) accept_thread_.join();
+    server_sock_.reset();
+    {
+        std::lock_guard lk(join_mu_);
+        interrupt_socket(join_socket_.get());
+    }
+    if (join_worker_.valid()) join_worker_.wait();
     notify_ui();
 }
 
@@ -178,32 +192,50 @@ std::vector<PeerInfo> TransferEngine::discovered_groups() const {
 }
 
 void TransferEngine::accept_loop() {
+    // Keep ownership until each worker exits. Interrupt blocking reads before
+    // joining so a silent peer cannot stall app shutdown for the I/O timeout.
+    struct Worker {
+        std::weak_ptr<UniqueSocket> socket;
+        std::future<void> task;
+    };
+    std::vector<Worker> workers;
     while (receiving_.load()) {
-        std::string peer_ip;
-        auto client = tcp_accept_timeout(server_sock_.get(), 350, peer_ip);
-        if (!client.valid()) continue;
-        std::thread([this, sock = std::move(client), ip = std::move(peer_ip)]() mutable {
-            handle_incoming_connection(std::move(sock), ip);
-        }).detach();
+        std::string ip;
+        auto client = tcp_accept_timeout(server_sock_.get(), 350, ip);
+        std::erase_if(workers, [](auto& w) {
+            return w.task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+        });
+        if (!client.valid() || !receiving_.load() || workers.size() >= 32) continue;
+        auto sock = std::make_shared<UniqueSocket>(std::move(client));
+        workers.push_back({sock, std::async(std::launch::async, [this, sock, ip]() mutable {
+            // Release the socket at return even if the future retains its callable.
+            auto owner = std::move(sock);
+            handle_incoming_connection(*owner, ip);
+        })});
     }
+    for (auto& w : workers) {
+        if (auto sock = w.socket.lock()) interrupt_socket(sock->get());
+    }
+    // Timed waits below also check receiving_ in case registration races stop.
+    for (auto& w : workers) w.task.wait();
 }
 
-void TransferEngine::handle_incoming_connection(UniqueSocket sock, std::string peer_ip) {
+void TransferEngine::handle_incoming_connection(UniqueSocket& sock, std::string peer_ip) {
     Frame first{};
     if (!recv_frame(sock.get(), first)) return;
 
     if (first.type == "OFFER") {
-        handle_offer_connection(std::move(sock), first, peer_ip);
+        handle_offer_connection(sock, first, peer_ip);
     } else if (first.type == "DATA") {
-        handle_data_connection(std::move(sock), first);
+        handle_data_connection(sock, first);
     } else if (first.type == "JOIN_REQ") {
-        handle_group_join_connection(std::move(sock), first, peer_ip);
+        handle_group_join_connection(sock, first, peer_ip);
     } else if (first.type == "ROOM_START" || first.type == "ROOM_STATE" || first.type == "ROOM_LEAVE") {
-        handle_group_control_connection(std::move(sock), first);
+        handle_group_control_connection(sock, first);
     }
 }
 
-void TransferEngine::handle_offer_connection(UniqueSocket sock, const Frame& first_frame, const std::string& peer_ip) {
+void TransferEngine::handle_offer_connection(UniqueSocket& sock, const Frame& first_frame, const std::string& peer_ip) {
     auto ctx = std::make_shared<PendingOfferContext>();
     ctx->offer.offer_id = first_frame.fields.count("session_id") ? first_frame.fields.at("session_id") : random_id();
     ctx->offer.sender.id = first_frame.fields.count("sender_id") ? first_frame.fields.at("sender_id") : peer_ip;
@@ -265,7 +297,9 @@ void TransferEngine::handle_offer_connection(UniqueSocket sock, const Frame& fir
 
         // Wait up to 45s for user decision so socket never hangs forever
         std::unique_lock<std::mutex> ulk(ctx->mu);
-        ctx->cv.wait_for(ulk, std::chrono::seconds(45), [&]() { return ctx->decision != 0 || !receiving_.load(); });
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+        while (!ctx->decision && receiving_.load() && std::chrono::steady_clock::now() < deadline)
+            ctx->cv.wait_for(ulk, std::chrono::milliseconds(100));
         decision = ctx->decision;
 
         std::lock_guard<std::mutex> lk(mu_);
@@ -356,7 +390,7 @@ void TransferEngine::handle_offer_connection(UniqueSocket sock, const Frame& fir
     }
 }
 
-void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& first_frame) {
+void TransferEngine::handle_data_connection(UniqueSocket& sock, const Frame& first_frame) {
     std::string sid = first_frame.fields.count("session_id") ? first_frame.fields.at("session_id") : "";
     std::shared_ptr<ActiveReceiveSession> rx;
     {
@@ -842,7 +876,7 @@ void TransferEngine::publish_group_mdns() {
     (void)pixelzero::native::Mdns::publish(svc);
 }
 
-void TransferEngine::handle_group_join_connection(UniqueSocket sock, const Frame& first_frame, const std::string& peer_ip) {
+void TransferEngine::handle_group_join_connection(UniqueSocket& sock, const Frame& first_frame, const std::string& peer_ip) {
     auto ctx = std::make_shared<PendingJoinContext>();
     ctx->req.req_id = random_id();
     ctx->req.peer.id = first_frame.fields.count("peer_id") ? first_frame.fields.at("peer_id") : peer_ip;
@@ -870,7 +904,9 @@ void TransferEngine::handle_group_join_connection(UniqueSocket sock, const Frame
     notify_ui();
 
     std::unique_lock<std::mutex> ulk(ctx->mu);
-    ctx->cv.wait_for(ulk, std::chrono::seconds(45), [&]() { return ctx->decision != 0 || !receiving_.load(); });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(45);
+    while (!ctx->decision && receiving_.load() && std::chrono::steady_clock::now() < deadline)
+        ctx->cv.wait_for(ulk, std::chrono::milliseconds(100));
     int dec = ctx->decision;
 
     {
@@ -975,8 +1011,22 @@ void TransferEngine::start_group_transfer_mode() {
 
 void TransferEngine::join_group(const PeerInfo& group_peer) {
     (void)start_receiving();
-    std::thread([this, group_peer]() {
-        auto sock = tcp_connect_timeout(group_peer.host, group_peer.port, 5000);
+    if (join_worker_.valid() && join_worker_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    join_worker_ = std::async(std::launch::async, [this, group_peer]() {
+        auto connection = tcp_connect_timeout(group_peer.host, group_peer.port, 5000);
+        {
+            std::lock_guard lk(join_mu_);
+            if (!receiving_.load()) return;
+            join_socket_ = std::move(connection);
+        }
+        auto& sock = join_socket_;
+        struct CloseOnExit {
+            TransferEngine& engine;
+            ~CloseOnExit() {
+                std::lock_guard lk(engine.join_mu_);
+                engine.join_socket_.reset();
+            }
+        } close{*this};
         if (!sock.valid()) {
             Callbacks cbs_copy;
             { std::lock_guard<std::mutex> lk(mu_); cbs_copy = cbs_; }
@@ -1028,10 +1078,10 @@ void TransferEngine::join_group(const PeerInfo& group_peer) {
             }
         }
         notify_ui();
-    }).detach();
+    });
 }
 
-void TransferEngine::handle_group_control_connection(UniqueSocket, const Frame& frame) {
+void TransferEngine::handle_group_control_connection(UniqueSocket&, const Frame& frame) {
     if (frame.type == "ROOM_START" || frame.type == "ROOM_STATE") {
         std::lock_guard<std::mutex> lk(mu_);
         if (!group_.active) return;
