@@ -384,12 +384,21 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
         auto dest = unique_destination_path(fs::path(rx->save_dir), fname);
         AtomicPartFile writer;
         if (!writer.open(dest)) {
-            // Fallback to OS default Downloads / iOS Documents if saved folder is unwritable
+            // Fallback to OS default Downloads / Android external files / iOS Documents if saved folder is unwritable
             std::string fb = pixelzero::native::FileSystem::downloads_dir();
             fs::create_directories(fs::path(fb), dir_ec);
             dest = unique_destination_path(fs::path(fb), fname);
+            if (!writer.open(dest)) {
+                std::string fb2 = pixelzero::native::FileSystem::app_documents_dir();
+                fs::create_directories(fs::path(fb2), dir_ec);
+                dest = unique_destination_path(fs::path(fb2), fname);
+                (void)writer.open(dest);
+            }
+            if (writer.is_open()) {
+                rx->save_dir = dest.parent_path().generic_string();
+            }
         }
-        if (!writer.is_open() && !writer.open(dest)) {
+        if (!writer.is_open()) {
             {
                 std::lock_guard<std::mutex> lk(mu_);
                 auto it = rx->file_index_by_id.find(fid);

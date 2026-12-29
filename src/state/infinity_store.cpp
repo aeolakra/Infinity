@@ -59,9 +59,21 @@ InfinityStore::InfinityStore() {
     } else {
         save_dir_ = pixelzero::native::Preferences::get_string("save_dir")
                         .value_or(pixelzero::native::FileSystem::downloads_dir());
-        std::error_code dir_ec;
-        if (save_dir_.empty() || (!fs::exists(save_dir_, dir_ec) && !fs::create_directories(save_dir_, dir_ec))) {
+        auto is_writable_dir = [](const std::string& d) -> bool {
+            if (d.empty()) return false;
+            std::error_code ec;
+            fs::path p(d);
+            if (!fs::exists(p, ec) && !fs::create_directories(p, ec)) return false;
+            fs::path probe = p / ".infinity_write_probe";
+            std::ofstream ofs(probe, std::ios::binary | std::ios::trunc);
+            if (!ofs.is_open()) return false;
+            ofs.close();
+            fs::remove(probe, ec);
+            return true;
+        };
+        if (!is_writable_dir(save_dir_)) {
             save_dir_ = pixelzero::native::FileSystem::downloads_dir();
+            (void)pixelzero::native::Preferences::set_string("save_dir", save_dir_);
         }
     }
     parallel_streams_ = static_cast<int>(
