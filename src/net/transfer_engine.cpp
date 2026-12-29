@@ -379,24 +379,13 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
         uint64_t fsize = 0;
         try { if (hdr.fields.count("size")) fsize = std::stoull(hdr.fields.at("size")); } catch (...) {}
 
-        std::error_code dir_ec;
-        fs::create_directories(fs::path(rx->save_dir), dir_ec);
-        auto dest = unique_destination_path(fs::path(rx->save_dir), fname);
+        // The writer chooses the final suffix at commit. Keep fallback folders
+        // local to this stream, since other workers share the receive session.
+        const auto filename = sanitize_filename(fname);
         AtomicPartFile writer;
-        if (!writer.open(dest)) {
-            // Fallback to OS default Downloads / Android external files / iOS Documents if saved folder is unwritable
-            std::string fb = pixelzero::native::FileSystem::downloads_dir();
-            fs::create_directories(fs::path(fb), dir_ec);
-            dest = unique_destination_path(fs::path(fb), fname);
-            if (!writer.open(dest)) {
-                std::string fb2 = pixelzero::native::FileSystem::app_documents_dir();
-                fs::create_directories(fs::path(fb2), dir_ec);
-                dest = unique_destination_path(fs::path(fb2), fname);
-                (void)writer.open(dest);
-            }
-            if (writer.is_open()) {
-                rx->save_dir = dest.parent_path().generic_string();
-            }
+        if (!writer.open(fs::path(rx->save_dir) / filename) &&
+            !writer.open(fs::path(pixelzero::native::FileSystem::downloads_dir()) / filename)) {
+            (void)writer.open(fs::path(pixelzero::native::FileSystem::app_documents_dir()) / filename);
         }
         if (!writer.is_open()) {
             {
@@ -405,7 +394,12 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
                 if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
                     session_.files[it->second].status = "Failed";
                 }
+                if (session_.state == TransferState::Active) {
+                    session_.state = TransferState::Failed;
+                    session_.status_message = "Could not create the destination file";
+                }
             }
+            record_history(fname, fsize, rx->sender.name, "Received", "Failed", "");
             notify_ui();
             break;
         }
@@ -446,7 +440,8 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
             }
         }
 
-        if (ok && writer.commit()) {
+        if (ok && !rx->cancelled.load() && !cancel_flag_.load() && writer.commit()) {
+            const auto& dest = writer.final_path();
             Frame ack{.type = "FILE_DONE"};
             ack.fields["file_id"] = fid;
             (void)send_frame(sock.get(), ack);
@@ -456,6 +451,7 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
                 if (it != rx->file_index_by_id.end() && it->second < session_.files.size()) {
                     session_.files[it->second].status = "Done";
                     session_.files[it->second].transferred_bytes = fsize;
+                    session_.files[it->second].name = dest.filename().string();
                     session_.files[it->second].local_path = dest.generic_string();
                 }
             }
@@ -466,7 +462,7 @@ void TransferEngine::handle_data_connection(UniqueSocket sock, const Frame& firs
                 if (pixelzero::compile_time_platform() == pixelzero::TargetPlatform::IOS) {
                     session_.status_message = "Saved to Files App (On My iPhone / Infinity)";
                 } else {
-                    session_.status_message = "Saved to " + rx->save_dir;
+                    session_.status_message = "Saved to " + dest.parent_path().generic_string();
                 }
             }
             notify_ui();

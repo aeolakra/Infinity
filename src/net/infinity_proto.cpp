@@ -2,12 +2,19 @@
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <sstream>
 
-#if !defined(_WIN32)
-#  include <cerrno>
+#if defined(_WIN32)
+#  include <windows.h>
+#else
+#  if defined(__linux__)
+#    include <sys/syscall.h>
+#    include <linux/fs.h>
+#  endif
 #  include <fcntl.h>
 #  include <netinet/tcp.h>
 #  include <sys/select.h>
@@ -347,41 +354,98 @@ std::string format_speed(double bytes_per_sec) {
     return buf;
 }
 
+namespace {
+namespace fs = std::filesystem;
+
+// Publish a complete file in one step. A destination selected before the
+// transfer started can already belong to another stream by the time we finish.
+std::error_code publish_exclusive(const fs::path& part, const fs::path& dest) {
+#if defined(_WIN32)
+    if (::MoveFileW(part.c_str(), dest.c_str())) return {};
+    return {static_cast<int>(::GetLastError()), std::system_category()};
+#else
+#  if defined(__APPLE__) && defined(RENAME_EXCL)
+    if (::renamex_np(part.c_str(), dest.c_str(), RENAME_EXCL) == 0) return {};
+    if (errno != ENOTSUP && errno != EINVAL) return {errno, std::generic_category()};
+#  elif defined(__linux__) && defined(SYS_renameat2) && defined(RENAME_NOREPLACE)
+    if (::syscall(SYS_renameat2, AT_FDCWD, part.c_str(), AT_FDCWD, dest.c_str(), RENAME_NOREPLACE) == 0)
+        return {};
+    if (errno != ENOSYS && errno != EINVAL && errno != EOPNOTSUPP)
+        return {errno, std::generic_category()};
+#  endif
+    // On systems without exclusive rename, linking also refuses existing names.
+    if (::link(part.c_str(), dest.c_str()) != 0) return {errno, std::generic_category()};
+    ::unlink(part.c_str());
+    return {};
+#endif
+}
+} // namespace
+
 bool AtomicPartFile::open(const std::filesystem::path& final_path) {
     abort();
     final_path_ = final_path;
-    part_path_ = final_path;
-    part_path_ += ".infinity.part";
-    committed_ = false;
     std::error_code ec;
-    std::filesystem::create_directories(final_path_.parent_path(), ec);
+    const auto dir = final_path.parent_path();
+    if (!dir.empty()) std::filesystem::create_directories(dir, ec);
+    if (ec) return false;
+
+    // Short, independent names also allow a full-length destination filename.
+    static std::atomic<uint64_t> next{static_cast<uint64_t>(
+        std::chrono::steady_clock::now().time_since_epoch().count())};
+    for (int attempt = 0; attempt < 64; ++attempt) {
+        auto candidate = dir / ("." + std::to_string(next.fetch_add(1)) + ".infinity.part");
 #if defined(_WIN32)
-    fp_ = _wfopen(part_path_.wstring().c_str(), L"wb");
+        fp_ = _wfopen(candidate.c_str(), L"wbx");
 #else
-    fp_ = std::fopen(part_path_.string().c_str(), "wb");
+        int fd = ::open(candidate.c_str(), O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
+        if (fd >= 0) {
+            fp_ = ::fdopen(fd, "wb");
+            if (!fp_) {
+                ::close(fd);
+                ::unlink(candidate.c_str());
+                return false;
+            }
+        }
 #endif
-    return fp_ != nullptr;
+        if (fp_) {
+            part_path_ = std::move(candidate);
+            return true;
+        }
+        if (errno != EEXIST) return false;
+    }
+    return false;
 }
 
 bool AtomicPartFile::write(const void* data, size_t len) {
     if (!fp_) return false;
     if (len == 0) return true;
-    return std::fwrite(data, 1, len, fp_) == len;
+    if (std::fwrite(data, 1, len, fp_) == len) return true;
+    abort();
+    return false;
 }
 
 bool AtomicPartFile::commit() {
     if (!fp_) return false;
-    std::fflush(fp_);
-    std::fclose(fp_);
+    const bool flushed = std::fflush(fp_) == 0 && !std::ferror(fp_);
+    const bool closed = std::fclose(fp_) == 0;
     fp_ = nullptr;
-    std::error_code ec;
-    std::filesystem::rename(part_path_, final_path_, ec);
-    if (ec) {
-        std::filesystem::remove(part_path_, ec);
-        return false;
+    if (flushed && closed) {
+        auto candidate = final_path_;
+        for (int n = 1; n <= 10000; ++n) {
+            auto ec = publish_exclusive(part_path_, candidate);
+            if (!ec) {
+                final_path_ = std::move(candidate);
+                part_path_.clear();
+                return true;
+            }
+            if (ec != std::errc::file_exists) break;
+            candidate = final_path_.parent_path() / final_path_.stem();
+            candidate += " (" + std::to_string(n) + ")";
+            candidate += final_path_.extension();
+        }
     }
-    committed_ = true;
-    return true;
+    abort();
+    return false;
 }
 
 void AtomicPartFile::abort() {
@@ -389,7 +453,7 @@ void AtomicPartFile::abort() {
         std::fclose(fp_);
         fp_ = nullptr;
     }
-    if (!committed_ && !part_path_.empty()) {
+    if (!part_path_.empty()) {
         std::error_code ec;
         std::filesystem::remove(part_path_, ec);
         part_path_.clear();

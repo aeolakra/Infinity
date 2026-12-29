@@ -119,6 +119,7 @@ public:
     bool open(const std::filesystem::path& final_path);
     [[nodiscard]] bool is_open() const noexcept { return fp_ != nullptr; }
     bool write(const void* data, size_t len);
+    // On success final_path() includes any suffix needed to avoid a collision.
     bool commit();
     void abort();
 
@@ -128,7 +129,6 @@ private:
     std::FILE* fp_ = nullptr;
     std::filesystem::path final_path_{};
     std::filesystem::path part_path_{};
-    bool committed_ = false;
 };
 
 } // namespace infinity::net
