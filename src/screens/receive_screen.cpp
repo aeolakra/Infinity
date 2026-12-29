@@ -20,7 +20,7 @@ Widget build_receive_screen(InfinityStore& store) {
     std::vector<Widget> content;
     content.push_back(build_page_header(
         "Receive",
-        "Make this device discoverable on your local network",
+        "Share over the same Wi-Fi network",
         build_status_pill(receiving ? "Online" : "Offline", receiving ? accent : kMuted, true)
     ));
 
@@ -54,7 +54,7 @@ Widget build_receive_screen(InfinityStore& store) {
                                     showToast("Address copied", Icons.copy, accent);
                                 }},
                                 Container({
-                                    .padding = EdgeInsets::symmetric(14.0f, 7.0f),
+                                    .padding = EdgeInsets::symmetric(14.0f, 13.0f),
                                     .corner_radius = 999.0f,
                                     .border_width = 1.0f,
                                     .color = kSurface,
@@ -202,12 +202,8 @@ Widget build_incoming_offer_overlay(InfinityStore& store) {
     std::string summary = std::to_string(offer.files.size()) +
                           (offer.files.size() == 1 ? " file" : " files") +
                           " (" + net::format_bytes(offer.total_bytes) + ")";
-    if (!offer.files.empty()) {
-        summary += " - " + offer.files[0].name;
-        if (offer.files.size() > 1) {
-            summary += " +" + std::to_string(offer.files.size() - 1) + " more";
-        }
-    }
+    const auto first_name = offer.files.empty() ? std::string{} : offer.files.front().name;
+    const auto extra = offer.files.size() > 1 ? "  + " + std::to_string(offer.files.size() - 1) + " more" : "";
 
     return Container({
         .key = "incoming_offer_backdrop",
@@ -230,10 +226,10 @@ Widget build_incoming_offer_overlay(InfinityStore& store) {
                                     .gap = 12.0f,
                                     .cross_axis = CrossAxisAlignment::Center,
                                     .children = {
-                                        build_avatar(offer.sender.avatar_color, 44.0f),
+                                        build_avatar(offer.sender.avatar_color, 48.0f),
                                         FlexItem(Column({
                                             .gap = 2.0f,
-                                            .cross_axis = CrossAxisAlignment::Start,
+                                            .cross_axis = CrossAxisAlignment::Stretch,
                                             .children = {
                                                 Text(offer.sender.name, {
                                                     .font_size = 18.0f,
@@ -242,7 +238,7 @@ Widget build_incoming_offer_overlay(InfinityStore& store) {
                                                     .overflow = TextOverflow::Ellipsis,
                                                     .max_lines = 1
                                                 }),
-                                                Text("Wants to send you files (" + offer.sender.os + ")", {
+                                                Text(offer.sender.os + "  /  Incoming transfer", {
                                                     .font_size = 12.5f,
                                                     .color = kMuted
                                                 })
@@ -250,18 +246,29 @@ Widget build_incoming_offer_overlay(InfinityStore& store) {
                                         }))
                                     }
                                 }),
-                                Text(summary, {
-                                    .font_size = 14.0f,
-                                    .color = Color::from_rgb(0xD1D1D6),
-                                    .overflow = TextOverflow::Ellipsis,
-                                    .max_lines = 2
+                                Container({
+                                    .padding = EdgeInsets::all(14.0f),
+                                    .corner_radius = 16.0f,
+                                    .color = kBg,
+                                    .children = { Column({
+                                        .gap = 6.0f,
+                                        .cross_axis = CrossAxisAlignment::Stretch,
+                                        .children = {
+                                            Text(summary, {.font_size = 16.0f, .weight = FontWeight::Bold, .color = kText}),
+                                            Row({.children = {
+                                                FlexItem(Text(first_name, {.font_size = 13.0f, .color = kMuted,
+                                                    .overflow = TextOverflow::Ellipsis, .max_lines = 1})),
+                                                Text(extra, {.font_size = 13.0f, .color = kMuted})
+                                            }})
+                                        }
+                                    }) }
                                 }),
                                 Row({
                                     .gap = 12.0f,
                                     .children = {
                                         FlexItem(Button({
                                             .label = "Decline",
-                                            .height = 46.0f,
+                                            .height = 48.0f,
                                             .corner_radius = 23.0f,
                                             .color = Color::from_rgb(0x2C2C2E),
                                             .text_color = kText,
@@ -269,7 +276,7 @@ Widget build_incoming_offer_overlay(InfinityStore& store) {
                                         })),
                                         FlexItem(Button({
                                             .label = "Accept",
-                                            .height = 46.0f,
+                                            .height = 48.0f,
                                             .corner_radius = 23.0f,
                                             .color = accent,
                                             .text_color = on_acc,

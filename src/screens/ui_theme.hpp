@@ -18,11 +18,11 @@ inline constexpr Color kSurface   = Color::from_rgb(0x141418);
 inline constexpr Color kSurfaceHi = Color::from_rgb(0x1F1F26);
 inline constexpr Color kBorder    = Color{255, 255, 255, 20}; // rgba(255,255,255,0.08)
 inline constexpr Color kText      = Color::from_rgb(0xF5F5F7);
-inline constexpr Color kMuted     = Color::from_rgb(0x8E8E98);
+inline constexpr Color kMuted     = Color::from_rgb(0xB0B1BD);
 inline constexpr Color kAccent    = Color::from_rgb(0x1ED760);
 inline constexpr Color kSuccess   = Color::from_rgb(0x1ED760);
 inline constexpr Color kWarning   = Color::from_rgb(0xFF9F0A);
-inline constexpr Color kDanger    = Color::from_rgb(0xFF453A);
+inline constexpr Color kDanger    = Color::from_rgb(0xFF756E);
 
 inline constexpr float kIconStroke = 1.75f;
 
@@ -94,7 +94,11 @@ inline Widget build_logo_badge(const std::string& logo_path, float size, float r
 }
 
 inline Widget build_avatar(uint32_t accent_rgb, float size = 54.0f) {
-    Color c = Color::from_rgb(accent_rgb);
+    // A peer may advertise black or a very dark custom color.
+    const auto r = (accent_rgb >> 16) & 255;
+    const auto g = (accent_rgb >> 8) & 255;
+    const auto b = accent_rgb & 255;
+    Color c = (3 * r + 6 * g + b < 780) ? Color::from_rgb(0x88CAFF) : Color::from_rgb(accent_rgb);
     return Container({
         .width = size,
         .height = size,

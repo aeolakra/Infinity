@@ -42,21 +42,26 @@ Widget build_onboarding_screen(InfinityStore& store) {
                 Navigator::request_rebuild();
             }},
             Container({
-                .width = selected ? 34.0f : 28.0f,
-                .height = selected ? 34.0f : 28.0f,
-                .corner_radius = 17.0f,
-                .border_width = selected ? 2.5f : 0.0f,
-                .color = c,
-                .border_color = kText,
-                .children = selected ? std::vector<Widget>{Center(Icon(Icons.check, {.size = 15.0f, .color = kBg}))}
-                                     : std::vector<Widget>{}
+                .width = 44.0f,
+                .height = 44.0f,
+                .children = {Center(Container({
+                    .width = selected ? 34.0f : 28.0f,
+                    .height = selected ? 34.0f : 28.0f,
+                    .corner_radius = 17.0f,
+                    .border_width = selected ? 2.5f : 0.0f,
+                    .color = c,
+                    .border_color = kText,
+                    .children = selected ? std::vector<Widget>{Center(Icon(Icons.check, {.size = 15.0f, .color = kBg}))}
+                                         : std::vector<Widget>{}
+                }))}
             })
         ));
     }
 
     const auto mq = MediaQuery::of();
     const float card_w = std::min(420.0f, std::max(300.0f, mq.width - 36.0f));
-    const float inner_w = card_w - 56.0f;
+    const float inset = mq.width < 360.0f ? 16.0f : 24.0f;
+    const float inner_w = card_w - 2 * inset;
 
     return SafeArea(
         Container({
@@ -65,7 +70,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
                 Center(
                     Container({
                         .width = card_w,
-                        .padding = EdgeInsets::all(28.0f),
+                        .padding = EdgeInsets::all(inset),
                         .corner_radius = 24.0f,
                         .border_width = 1.0f,
                         .color = kSurface,
@@ -85,7 +90,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
                                                 .weight = FontWeight::Bold,
                                                 .color = kText
                                             }),
-                                            Text("Create your discoverable LAN avatar to start sharing files instantly.", {
+                                            Text("Choose how nearby devices see you.", {
                                                 .font_size = 13.5f,
                                                 .color = kMuted
                                             })
@@ -93,7 +98,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
                                     }),
                                     build_avatar(g_color_draft, 84.0f),
                                     Row({
-                                        .gap = 12.0f,
+                                        .gap = 0.0f,
                                         .main_axis = MainAxisAlignment::Center,
                                         .cross_axis = CrossAxisAlignment::Center,
                                         .children = std::move(swatches)
@@ -102,7 +107,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
                                         .gap = 8.0f,
                                         .cross_axis = CrossAxisAlignment::Stretch,
                                         .children = {
-                                            Text("Discoverable Name", {
+                                            Text("Device name", {
                                                 .font_size = 12.5f,
                                                 .weight = FontWeight::SemiBold,
                                                 .color = kMuted
@@ -110,7 +115,7 @@ Widget build_onboarding_screen(InfinityStore& store) {
                                             TextField({
                                                 .key = "onboarding_name_input",
                                                 .text = g_name_draft,
-                                                .placeholder = "e.g. Sudarshan's Laptop",
+                                                .placeholder = "e.g. My laptop",
                                                 .leading_icon = Icons.user,
                                                 .width = inner_w,
                                                 .on_changed = [](const std::string& v) {

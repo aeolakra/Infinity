@@ -28,22 +28,22 @@ Widget build_transfer_screen(InfinityStore& store) {
         : (snap.state == net::TransferState::Completed ? 1.0f : 0.0f);
 
     Color state_color = accent;
-    std::string badge_text = "TRANSFERRING";
+    std::string badge_text = "Active";
     if (snap.state == net::TransferState::WaitingAccept) {
         state_color = kWarning;
-        badge_text = "WAITING";
+        badge_text = "Waiting";
     } else if (snap.state == net::TransferState::Completed) {
         state_color = accent;
-        badge_text = "COMPLETED";
+        badge_text = "Complete";
     } else if (snap.state == net::TransferState::Declined) {
         state_color = kDanger;
-        badge_text = "DECLINED";
+        badge_text = "Declined";
     } else if (snap.state == net::TransferState::Cancelled) {
         state_color = kWarning;
-        badge_text = "CANCELLED";
+        badge_text = "Cancelled";
     } else if (snap.state == net::TransferState::Failed) {
         state_color = kDanger;
-        badge_text = "FAILED";
+        badge_text = "Failed";
     }
 
     // All bytes can arrive before the file has been saved or acknowledged.
@@ -68,91 +68,68 @@ Widget build_transfer_screen(InfinityStore& store) {
         float fp = (f.size_bytes > 0)
             ? std::clamp(static_cast<float>(f.transferred_bytes) / static_cast<float>(f.size_bytes), 0.0f, 1.0f)
             : (is_done ? 1.0f : 0.0f);
-        Color fc = is_done ? accent
-                 : (f.status == "Failed" || f.status == "Cancelled") ? kDanger
-                 : accent;
-
-        std::string fpath = f.local_path;
-        std::vector<Widget> header_row;
-        header_row.push_back(Icon(is_done ? Icons.check_circle : Icons.file, {.size = 18.0f, .color = fc}));
-        header_row.push_back(FlexItem(Text(f.name, {
-            .font_size = 14.0f,
-            .weight = FontWeight::SemiBold,
-            .color = kText,
-            .overflow = TextOverflow::Ellipsis,
-            .max_lines = 1
-        })));
-        if (is_done && !fpath.empty()) {
-            header_row.push_back(GestureDetector(
-                GestureCallbacks{.on_tap = [fpath]() {
-                    auto st = native::FileSystem::open_file(fpath);
-                    if (!st.ok()) showToast("Could not open file", Icons.alert_triangle, kWarning);
-                }},
-                Container({
-                    .padding = EdgeInsets::symmetric(10.0f, 5.0f),
-                    .corner_radius = 999.0f,
-                    .color = accent.with_alpha(28),
-                    .children = {
-                        Row({
-                            .gap = 5.0f,
-                            .cross_axis = CrossAxisAlignment::Center,
-                            .children = {
-                                Icon(Icons.eye, {.size = 13.0f, .color = accent}),
-                                Text("Open", {.font_size = 11.5f, .weight = FontWeight::Bold, .color = accent})
-                            }
-                        })
-                    }
-                })
-            ));
-            header_row.push_back(GestureDetector(
-                GestureCallbacks{.on_tap = [fpath]() {
-                    auto st = native::FileSystem::reveal_in_explorer(fpath);
-                    if (!st.ok()) showToast("Could not open folder", Icons.alert_triangle, kWarning);
-                }},
-                Container({
-                    .padding = EdgeInsets::all(6.0f),
-                    .corner_radius = 999.0f,
-                    .color = kSurfaceHi,
-                    .children = { Icon(Icons.folder, {.size = 14.0f, .color = kText}) }
-                })
-            ));
-        } else {
-            header_row.push_back(Text(f.status, {.font_size = 12.0f, .weight = FontWeight::Bold, .color = fc}));
+        const bool declined = snap.state == net::TransferState::Declined;
+        const bool cancelled = snap.state == net::TransferState::Cancelled;
+        const std::string status = is_done ? (sending ? "Sent" : "Saved")
+            : declined ? "Declined" : cancelled ? "Cancelled"
+            : snap.state == net::TransferState::Failed ? "Failed" : f.status;
+        const Color fc = is_done || is_active ? accent : state_color;
+        const auto path = f.local_path;
+        std::vector<Widget> details;
+        details.push_back(Row({
+            .gap = 8.0f,
+            .cross_axis = CrossAxisAlignment::Center,
+            .children = {
+                icon(is_done ? Icons.check_circle : is_active ? Icons.file : Icons.alert_triangle, 19.0f, fc),
+                FlexItem(Text(f.name, {.font_size = 15.0f, .weight = FontWeight::SemiBold,
+                    .color = kText, .overflow = TextOverflow::Ellipsis, .max_lines = 1}))
+            }
+        }));
+        if (!is_done && is_active) {
+            details.push_back(ProgressView({.progress = fp, .accent = fc, .is_dark = true}));
         }
-
-        Widget card = Container({
-            .padding = EdgeInsets::all(14.0f),
-            .corner_radius = 16.0f,
+        const auto size = is_active && !is_done
+            ? net::format_bytes(f.transferred_bytes) + " / " + net::format_bytes(f.size_bytes)
+            : net::format_bytes(f.size_bytes);
+        details.push_back(Row({
+            .main_axis = MainAxisAlignment::SpaceBetween,
+            .children = {
+                Text(size, {.font_size = 13.0f, .color = kMuted}),
+                Text(status, {.font_size = 13.0f, .weight = FontWeight::SemiBold, .color = fc})
+            }
+        }));
+        if (is_done && !path.empty()) {
+            details.push_back(Row({.gap = 10.0f, .children = {
+                FlexItem(Button({
+                    .label = "Open", .height = 44.0f, .corner_radius = 14.0f,
+                    .color = accent.with_alpha(28), .text_color = accent,
+                    .on_tap = [path]() {
+                        if (!native::FileSystem::open_file(path).ok())
+                            showToast("Could not open file", Icons.alert_triangle, kWarning);
+                    }
+                })),
+                FlexItem(Button({
+                    .label = "Folder", .height = 44.0f, .corner_radius = 14.0f,
+                    .color = kSurfaceHi, .text_color = kText,
+                    .on_tap = [path]() {
+                        if (!native::FileSystem::reveal_in_explorer(path).ok())
+                            showToast("Could not open folder", Icons.alert_triangle, kWarning);
+                    }
+                }))
+            }}));
+        }
+        file_cards.push_back(Container({
+            .padding = EdgeInsets::all(16.0f),
+            .corner_radius = 18.0f,
             .border_width = 1.0f,
             .color = kSurface,
             .border_color = kBorder,
-            .children = {
-                Column({
-                    .gap = 8.0f,
-                    .cross_axis = CrossAxisAlignment::Stretch,
-                    .children = {
-                        Row({
-                            .gap = 8.0f,
-                            .cross_axis = CrossAxisAlignment::Center,
-                            .children = std::move(header_row)
-                        }),
-                        ProgressView({.progress = fp, .accent = fc, .is_dark = true}),
-                        Text(net::format_bytes(f.transferred_bytes) + " / " + net::format_bytes(f.size_bytes),
-                             {.font_size = 12.0f, .color = kMuted})
-                    }
-                })
-            }
-        });
-
-        if (is_done && !fpath.empty()) {
-            card = GestureDetector(
-                GestureCallbacks{.on_tap = [fpath]() {
-                    (void)native::FileSystem::open_file(fpath);
-                }},
-                std::move(card)
-            );
-        }
-        file_cards.push_back(std::move(card));
+            .children = { Column({
+                .gap = 12.0f,
+                .cross_axis = CrossAxisAlignment::Stretch,
+                .children = std::move(details)
+            }) }
+        }));
     }
 
     std::vector<Widget> actions;
@@ -177,9 +154,9 @@ Widget build_transfer_screen(InfinityStore& store) {
             }
         })));
     } else {
-        if (!first_saved_path.empty()) {
+        if (!sending && !first_saved_path.empty()) {
             actions.push_back(FlexItem(Button({
-                .label = "Show in Folder",
+                .label = "Show folder",
                 .height = 48.0f,
                 .corner_radius = 24.0f,
                 .color = kSurfaceHi,
@@ -210,6 +187,12 @@ Widget build_transfer_screen(InfinityStore& store) {
         summary = "Finishing";
     }
 
+    const auto volume = net::format_bytes(snap.transferred_bytes) + " / " + net::format_bytes(snap.total_bytes);
+    const auto caption = complete && !sending && !first_saved_path.empty() &&
+                         compile_time_platform() != TargetPlatform::IOS
+        ? "Saved in " + friendly_folder_name(std::filesystem::path(first_saved_path).parent_path().string())
+        : snap.status_message;
+    const float gutter = std::max(16.0f, (MediaQuery::of().width - 560.0f) * 0.5f);
     return SafeArea(
         Container({
             .color = kBg,
@@ -219,7 +202,7 @@ Widget build_transfer_screen(InfinityStore& store) {
                     .cross_axis = CrossAxisAlignment::Stretch,
                     .children = {
                         Padding({
-                            .padding = EdgeInsets::symmetric(20.0f, 16.0f),
+                            .padding = EdgeInsets::symmetric(gutter, 16.0f),
                             .children = {
                                 Row({
                                     .main_axis = MainAxisAlignment::SpaceBetween,
@@ -228,7 +211,7 @@ Widget build_transfer_screen(InfinityStore& store) {
                                         Text(snap.direction == net::TransferDirection::GroupBroadcast
                                                  ? "Group Transfer"
                                                  : (sending ? "Sending Files" : "Receiving Files"),
-                                             {.font_size = 23.0f, .weight = FontWeight::Bold, .color = kText}),
+                                             {.font_size = 22.0f, .weight = FontWeight::Bold, .color = kText}),
                                         build_pill(badge_text, state_color)
                                     }
                                 })
@@ -236,7 +219,7 @@ Widget build_transfer_screen(InfinityStore& store) {
                         }),
                         FlexItem(ScrollView({
                             .key = "transfer_files_scroll",
-                            .padding = EdgeInsets::symmetric(20.0f, 4.0f),
+                            .padding = EdgeInsets::symmetric(gutter, 4.0f),
                             .children = {
                                 Column({
                                     .gap = 16.0f,
@@ -250,7 +233,7 @@ Widget build_transfer_screen(InfinityStore& store) {
                                             .border_color = state_color.with_alpha(95),
                                             .children = {
                                                 Column({
-                                                    .gap = 16.0f,
+                                                    .gap = 10.0f,
                                                     .cross_axis = CrossAxisAlignment::Stretch,
                                                     .children = {
                                                         Row({
@@ -260,16 +243,16 @@ Widget build_transfer_screen(InfinityStore& store) {
                                                             .children = {
                                                                 FlexItem(Column({
                                                                     .gap = 6.0f,
-                                                                    .cross_axis = CrossAxisAlignment::Center,
+                                                                    .cross_axis = CrossAxisAlignment::Stretch,
                                                                     .children = {
-                                                                        build_avatar(left_color, 58.0f),
-                                                                        Text(left_name, {
+                                                                        Center(build_avatar(left_color, 46.0f)),
+                                                                        Center(Text(left_name, {
                                                                             .font_size = 13.5f,
                                                                             .weight = FontWeight::Bold,
                                                                             .color = kText,
                                                                             .overflow = TextOverflow::Ellipsis,
                                                                             .max_lines = 1
-                                                                        })
+                                                                        }))
                                                                     }
                                                                 })),
                                                                 Container({
@@ -283,37 +266,35 @@ Widget build_transfer_screen(InfinityStore& store) {
                                                                 }),
                                                                 FlexItem(Column({
                                                                     .gap = 6.0f,
-                                                                    .cross_axis = CrossAxisAlignment::Center,
+                                                                    .cross_axis = CrossAxisAlignment::Stretch,
                                                                     .children = {
-                                                                        build_avatar(right_color, 58.0f),
-                                                                        Text(right_name, {
+                                                                        Center(build_avatar(right_color, 46.0f)),
+                                                                        Center(Text(right_name, {
                                                                             .font_size = 13.5f,
                                                                             .weight = FontWeight::Bold,
                                                                             .color = kText,
                                                                             .overflow = TextOverflow::Ellipsis,
                                                                             .max_lines = 1
-                                                                        })
+                                                                        }))
                                                                     }
                                                                 }))
                                                             }
                                                         }),
-                                                        ProgressView({.progress = progress, .accent = state_color, .is_dark = true}),
                                                         Row({
                                                             .main_axis = MainAxisAlignment::SpaceBetween,
                                                             .children = {
-                                                                Text(summary + "  |  " +
-                                                                         net::format_bytes(snap.transferred_bytes) + " / " +
-                                                                         net::format_bytes(snap.total_bytes),
-                                                                     {.font_size = 13.0f, .weight = FontWeight::SemiBold, .color = kText}),
-                                                                Text(is_active ? net::format_speed(snap.speed_bps) : "",
-                                                                     {.font_size = 13.0f, .weight = FontWeight::Bold, .color = state_color})
+                                                                Text(summary, {.font_size = 23.0f, .weight = FontWeight::Bold, .color = kText}),
+                                                                Text(is_active && snap.speed_bps > 0 ? net::format_speed(snap.speed_bps) : "",
+                                                                     {.font_size = 14.0f, .weight = FontWeight::Bold, .color = state_color})
                                                             }
                                                         }),
-                                                        Text(snap.status_message, {
-                                                            .font_size = 12.5f,
+                                                        ProgressView({.progress = progress, .accent = state_color, .is_dark = true}),
+                                                        Text(volume, {.font_size = 14.0f, .weight = FontWeight::SemiBold, .color = kText}),
+                                                        Text(caption, {
+                                                            .font_size = 13.5f,
                                                             .color = kMuted,
                                                             .overflow = TextOverflow::Ellipsis,
-                                                            .max_lines = 1
+                                                            .max_lines = 2
                                                         })
                                                     }
                                                 })
@@ -329,7 +310,7 @@ Widget build_transfer_screen(InfinityStore& store) {
                             }
                         })),
                         Padding({
-                            .padding = EdgeInsets::all(20.0f),
+                            .padding = EdgeInsets::symmetric(gutter, 16.0f),
                             .children = { Row({.gap = 12.0f, .children = std::move(actions)}) }
                         })
                     }
