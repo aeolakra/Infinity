@@ -174,7 +174,7 @@ private:
     void accept_loop();
     void handle_incoming_connection(UniqueSocket& sock, std::string peer_ip);
     void handle_offer_connection(UniqueSocket& sock, const Frame& first_frame, const std::string& peer_ip);
-    void handle_data_connection(UniqueSocket& sock, const Frame& first_frame);
+    void handle_data_connection(UniqueSocket& sock, const Frame& first_frame, const std::string& peer_ip);
     void handle_group_join_connection(UniqueSocket& sock, const Frame& first_frame, const std::string& peer_ip);
     void handle_group_control_connection(UniqueSocket& sock, const Frame& first_frame);
 

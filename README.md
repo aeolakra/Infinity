@@ -161,3 +161,20 @@ Infinity is built entirely with **[Pixel0](https://github.com/sudarshan0sharma/P
 ## License
 
 MIT License. See [LICENSE](LICENSE) for details.
+
+### Desktop transfer tests
+
+Use an existing Pixel0 checkout and a separate build directory. These tests use
+temporary files and the engine test briefly advertises a LAN receiver. Run on a
+trusted test network. Its test callback accepts only the loopback test sender.
+
+```sh
+cmake -S . -B build-infinity-tests -DPIXELZERO_SDK_ROOT=/path/to/Pixel0 \
+  -DINFINITY_BUILD_TESTS=ON -DPIXELZERO_ENABLE_DESKTOP_GLFW=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build-infinity-tests --target test_receive test_transfer_engine
+ctest --test-dir build-infinity-tests --output-on-failure
+```
+
+The tests cover independent partial files, name collisions, empty files, parallel
+TCP streams, mismatched metadata, interrupted sends, simultaneous offers,
+declines, cancellation and shutdown with a silent client.

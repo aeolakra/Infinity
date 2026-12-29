@@ -238,7 +238,7 @@ void TransferEngine::handle_incoming_connection(UniqueSocket& sock, std::string 
     if (first.type == "OFFER") {
         handle_offer_connection(sock, first, peer_ip);
     } else if (first.type == "DATA") {
-        handle_data_connection(sock, first);
+        handle_data_connection(sock, first, peer_ip);
     } else if (first.type == "JOIN_REQ") {
         handle_group_join_connection(sock, first, peer_ip);
     } else if (first.type == "ROOM_START" || first.type == "ROOM_STATE" || first.type == "ROOM_LEAVE") {
@@ -460,12 +460,12 @@ void TransferEngine::handle_offer_connection(UniqueSocket& sock, const Frame& fi
     }
 }
 
-void TransferEngine::handle_data_connection(UniqueSocket& sock, const Frame& first_frame) {
+void TransferEngine::handle_data_connection(UniqueSocket& sock, const Frame& first_frame, const std::string& peer_ip) {
     std::string sid = first_frame.fields.count("session_id") ? first_frame.fields.at("session_id") : "";
     std::shared_ptr<ActiveReceiveSession> rx;
     {
         std::lock_guard<std::mutex> lk(mu_);
-        if (active_rx_ && active_rx_->session_id == sid) rx = active_rx_;
+        if (active_rx_ && active_rx_->session_id == sid && active_rx_->sender.host == peer_ip) rx = active_rx_;
     }
     if (!rx) return;
 
@@ -711,6 +711,7 @@ bool TransferEngine::transfer_batch_to_single_peer(const PeerInfo& target,
         std::string reason = resp.fields.count("reason") ? resp.fields.at("reason") : "Declined by receiver";
         if (!auto_accept_group) {
             std::lock_guard<std::mutex> lk(mu_);
+            for (auto& file : session_.files) file.status = "Declined";
             session_.state = TransferState::Declined;
             session_.status_message = reason;
         }
