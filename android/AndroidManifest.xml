@@ -60,5 +60,11 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name="com.pixelzero.bridge.Pixel0FileProvider"
+            android:authorities="com.pixelzero.infinity.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
